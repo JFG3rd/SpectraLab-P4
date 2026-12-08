@@ -30,4 +30,5 @@ idf_component_register(
         qr_scan
         panel_button
         web_server
+        touch_feedback
 )

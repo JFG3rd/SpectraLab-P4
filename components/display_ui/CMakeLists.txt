@@ -33,6 +33,7 @@ idf_component_register(
         net_mgr
         qr_scan
         panel_button
+        touch_feedback
         esp_hw_support
         esp_lcd
         esp_lcd_ek79007

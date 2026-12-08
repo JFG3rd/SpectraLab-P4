@@ -17,6 +17,7 @@
 #include "audio_source.h"
 #include "settings_mgr.h"
 #include "agc.h"
+#include "touch_feedback.h"
 #include "panel_button.h"
 #include "net_mgr.h"
 #include "display_ui.h"
@@ -65,6 +66,9 @@ static int          s_last_splash_s   = 5;
 static bool         s_last_agc_enabled = false;
 static int          s_last_agc_target  = -12;
 static int          s_last_agc_speed   = AGC_SPEED_SLOW;
+static bool         s_last_touch_click_enabled = true;
+static int          s_last_touch_click_style   = SETTINGS_TOUCH_CLICK_CLASSIC;
+static int          s_last_touch_click_volume  = 70;
 
 /* Posted by the panel buttons (their own timer task), consumed in LVGL context
  * by spectrum_timer_cb. See display_ui_panel_next_display_mode(). */
@@ -142,7 +146,10 @@ static void save_current_settings(void)
                      .agc_enabled             = s_last_agc_enabled,
                      .agc_target_dbfs         = s_last_agc_target,
                      .agc_speed               = s_last_agc_speed,
-                     .splash_seconds          = s_last_splash_s };
+                     .splash_seconds          = s_last_splash_s,
+                     .touch_click_enabled     = s_last_touch_click_enabled,
+                     .touch_click_style       = s_last_touch_click_style,
+                     .touch_click_volume      = s_last_touch_click_volume };
     strlcpy(s.cal_file, s_last_cal_file, sizeof(s.cal_file));
     strlcpy(s.active_profile, s_last_profile, sizeof(s.active_profile));
     strlcpy(s.timezone, s_last_timezone, sizeof(s.timezone));
@@ -314,6 +321,27 @@ void display_ui_set_cal_file(const char *name)
 void display_ui_apply_cal_file(const char *name)
 {
     screen_settings_set_cal_file(name);   /* updates UI, enables, persists */
+}
+
+void display_ui_set_touch_click_enabled(bool enabled)
+{
+    s_last_touch_click_enabled = enabled;
+    touch_feedback_set_enabled(enabled);
+}
+
+void display_ui_set_touch_click_style(int style)
+{
+    if (style < 0 || style >= SETTINGS_TOUCH_CLICK_COUNT) style = SETTINGS_TOUCH_CLICK_CLASSIC;
+    s_last_touch_click_style = style;
+    touch_feedback_set_style((touch_click_style_t)style);
+}
+
+void display_ui_set_touch_click_volume(int volume)
+{
+    if (volume < 0) volume = 0;
+    if (volume > 100) volume = 100;
+    s_last_touch_click_volume = volume;
+    audio_source_set_speaker_volume(volume);
 }
 
 void display_ui_set_ambient_margin(float margin)

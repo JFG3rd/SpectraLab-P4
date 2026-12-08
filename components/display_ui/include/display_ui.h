@@ -78,6 +78,11 @@ void      display_ui_set_display_mode(int mode);
 /* Ambient subtraction strength (margin x estimate, 1.0-4.0). */
 void      display_ui_set_ambient_margin(float margin);
 
+/* Touch click feedback: on/off, style (settings_touch_click_style_t), volume. */
+void      display_ui_set_touch_click_enabled(bool enabled);
+void      display_ui_set_touch_click_style(int style);
+void      display_ui_set_touch_click_volume(int volume);
+
 /* Mic calibration state tracking (persistence + DSP enable). The file
  * itself is loaded via dsp_engine_load_calibration by the caller. */
 void      display_ui_set_cal_enabled(bool enabled);

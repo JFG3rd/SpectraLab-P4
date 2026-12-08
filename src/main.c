@@ -29,6 +29,7 @@
 #include "net_mgr.h"
 #include "panel_button.h"
 #include "web_server.h"
+#include "touch_feedback.h"
 
 static const char *TAG = "main";
 
@@ -135,6 +136,11 @@ void app_main(void)
      * displayed. The clock itself is set later by SNTP (or a browser). */
     net_mgr_apply_timezone(loaded.timezone);
 
+    /* Touch-click feedback: queue/task creation only, no hardware dependency
+     * yet — the task lazily checks audio_source_playback_ready() on each
+     * event, so it's safe to bring up before audio_source_init() (step 6). */
+    ESP_ERROR_CHECK(touch_feedback_init());
+
     /* display_ui_init() builds every screen and shows the splash, so the
      * splash duration and the colour theme have to be handed over before it —
      * which works out, because the settings are already loaded by this point. */
@@ -158,6 +164,8 @@ void app_main(void)
     display_ui_set_ambient_margin(loaded.ambient_margin);         /* restore ambient strength  */
     display_ui_set_cal_file(loaded.cal_file);                     /* track mic cal state       */
     display_ui_set_cal_enabled(loaded.cal_enabled);
+    display_ui_set_touch_click_enabled(loaded.touch_click_enabled); /* restore click sound      */
+    display_ui_set_touch_click_style(loaded.touch_click_style);
     display_ui_sync_settings(&loaded);   /* sync settings-screen widgets so Back won't revert */
     display_ui_notify_color_scheme(loaded.color_scheme);            /* apply persisted palette */
     display_ui_unlock();
@@ -193,6 +201,7 @@ void app_main(void)
     ESP_ERROR_CHECK(audio_source_set_usb_stereo_policy(
         (audio_usb_stereo_policy_t)loaded.usb_stereo_policy));
     audio_source_set_mic_gain_db(loaded.mic_gain_db);
+    display_ui_set_touch_click_volume(loaded.touch_click_volume); /* needs the codec up */
 
     /* 6b. Software AGC: anchor at the persisted manual gain, apply the
      * persisted behavior, then run it as its own DSP consumer. */

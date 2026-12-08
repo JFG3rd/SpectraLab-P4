@@ -1,4 +1,6 @@
 #include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_check.h"
 #include "sdkconfig.h"
@@ -15,6 +17,9 @@ uint32_t  audio_i2s_get_sample_rate(void);
 bool      audio_i2s_is_connected(void);
 void      audio_i2s_deinit(void);
 esp_err_t audio_i2s_set_mic_gain_db(int gain_db);
+esp_err_t audio_i2s_write_pcm(const int16_t *mono, size_t frames, TickType_t timeout);
+bool      audio_i2s_playback_ready(void);
+esp_err_t audio_i2s_set_speaker_volume(int volume_pct);
 
 esp_err_t audio_usb_init(const audio_source_config_t *cfg,
                           audio_data_cb_t cb, void *cb_ctx);
@@ -129,6 +134,26 @@ esp_err_t audio_source_set_usb_stereo_policy(audio_usb_stereo_policy_t policy)
 audio_usb_stereo_policy_t audio_source_get_usb_stereo_policy(void)
 {
     return audio_usb_get_stereo_policy();
+}
+
+esp_err_t audio_source_play_pcm(const int16_t *samples, size_t frames)
+{
+    /* Playback always goes through the codec's TX channel regardless of
+     * which capture source (I2S/USB) is currently active — the DAC/speaker
+     * path exists independent of the mic path. Callers must be a dedicated
+     * task (never the LVGL/touch-read hot path): this may block briefly per
+     * DMA chunk so a short clip is not truncated under load. */
+    return audio_i2s_write_pcm(samples, frames, pdMS_TO_TICKS(20));
+}
+
+bool audio_source_playback_ready(void)
+{
+    return audio_i2s_playback_ready();
+}
+
+esp_err_t audio_source_set_speaker_volume(int volume_pct)
+{
+    return audio_i2s_set_speaker_volume(volume_pct);
 }
 
 void audio_source_deinit(void)

@@ -44,6 +44,14 @@ typedef enum {
     AGC_SPEED_COUNT,
 } settings_agc_speed_t;
 
+typedef enum {
+    SETTINGS_TOUCH_CLICK_CLASSIC = 0,   /* short crisp mechanical-style click */
+    SETTINGS_TOUCH_CLICK_SOFT_TAP,      /* muted, low-frequency tap           */
+    SETTINGS_TOUCH_CLICK_MARIMBA_POP,   /* short musical pop with overtones   */
+    SETTINGS_TOUCH_CLICK_DIGITAL_BLIP,  /* retro frequency-swept chirp        */
+    SETTINGS_TOUCH_CLICK_COUNT,
+} settings_touch_click_style_t;
+
 #define SETTINGS_NAME_MAX 32   /* max preset name length incl. NUL */
 
 /* Complete application settings — everything that the user can adjust at
@@ -83,6 +91,9 @@ typedef struct {
     char           timezone[40];
     /* Boot splash duration in seconds; 0 skips the splash entirely. */
     int            splash_seconds;
+    bool           touch_click_enabled; /* play a click sound on touch-down  */
+    int            touch_click_style;   /* settings_touch_click_style_t      */
+    int            touch_click_volume;  /* speaker/DAC volume, 0-100         */
 } settings_t;
 
 /* Everything this project writes lives under one root, so the web file

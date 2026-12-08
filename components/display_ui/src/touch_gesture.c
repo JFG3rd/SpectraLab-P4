@@ -18,6 +18,7 @@
 #include "qr_scan.h"
 #include "src/indev/lv_indev_gesture.h"
 #include "touch_gesture.h"
+#include "touch_feedback.h"
 
 static const char *TAG = "touch_gesture";
 
@@ -74,6 +75,7 @@ static void touch_gesture_read_cb(lv_indev_t *indev, lv_indev_data_t *data)
     if (cnt > TG_SLOTS) cnt = TG_SLOTS;
 
     for (uint8_t i = 0; i < cnt; i++) {
+        if (!ctx->down[i]) touch_feedback_trigger(); /* finger just went down */
         touches[tcnt] = (lv_indev_touch_data_t){
             .point     = { .x = x[i], .y = y[i] },
             .state     = LV_INDEV_STATE_PRESSED,

@@ -1,0 +1,33 @@
+menu "Touch Click Feedback"
+
+    config TOUCH_FEEDBACK_TASK_STACK
+        int "Feedback task stack size (bytes)"
+        default 3072
+        help
+            Small task: just waits on a queue and forwards a short PCM
+            buffer to the I2S TX channel. No FFT/heavy math involved.
+
+    config TOUCH_FEEDBACK_TASK_PRIORITY
+        int "Feedback task priority"
+        default 8
+        range 1 21
+        help
+            Cosmetic audio feedback, not data-critical — kept well below the
+            I2S reader task (priority 22) and the DSP task.
+
+    config TOUCH_FEEDBACK_TASK_CORE
+        int "Feedback task CPU core"
+        default 1
+        range 0 1
+        help
+            The I2S reader task is pinned to core 0; keep this on core 1 to
+            avoid contention.
+
+    config TOUCH_FEEDBACK_QUEUE_DEPTH
+        int "Feedback event queue depth"
+        default 4
+        help
+            Clicks are short bursts — a shallow queue is enough; a rapid-fire
+            extra tap simply gets dropped rather than blocking the caller.
+
+endmenu

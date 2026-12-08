@@ -93,7 +93,12 @@ var FIELDS = [
 
   { g:"Startup", k:"splash_seconds", l:"Splash screen", t:"sel",
     o:[[0,"Off"],[2,"2 seconds"],[3,"3 seconds"],[5,"5 seconds"],[8,"8 seconds"],[10,"10 seconds"],[15,"15 seconds"]],
-    hint:"How long the boot splash stays up. Applies on the next restart." }
+    hint:"How long the boot splash stays up. Applies on the next restart." },
+
+  { g:"Touch Feedback", k:"touch_click_enabled", l:"Touch click sound", t:"bool" },
+  { g:"Touch Feedback", k:"touch_click_style", l:"Click sound style", t:"sel",
+    o:[[0,"Classic Click"],[1,"Soft Tap"],[2,"Marimba Pop"],[3,"Digital Blip"]] },
+  { g:"Touch Feedback", k:"touch_click_volume", l:"Click volume (%)", t:"num", min:0, max:100, step:1 }
 ];
 
 /* The DSP fields live in a nested object in settings.json but are flat in the
@@ -109,7 +114,7 @@ var FLOAT_KEYS = ["ambient_margin", "mic_sensitivity_dbv",
  * Wi-Fi actions, which have no field here. */
 var COLUMN = {
     "Audio / DSP": 0, "Noise Reduction": 0,
-    "Display": 1, "Startup": 1,
+    "Display": 1, "Startup": 1, "Touch Feedback": 1,
     "SPL Calibration": 2, "Auto Gain": 2, "Clock & Timezone": 2
 };
 

@@ -19,6 +19,7 @@
 #include "screen_wifi.h"
 #include "ui_theme.h"
 #include "ui_widgets.h"
+#include "touch_feedback.h"
 
 static const char *TAG = "scr_settings";
 
@@ -37,6 +38,7 @@ static int           s_cur_gain_db = 6;
 
 /* Dropdown option strings */
 static const char *color_scheme_opts = "Dark\nClassic\nHigh Contrast\nAmber\nBlue Neon\nMatrix\nRed Neon\nRainbow";
+static const char *touch_click_style_opts = "Classic Click\nSoft Tap\nMarimba Pop\nDigital Blip";
 static const char *bar_decay_opts   = "Instant\nSlow\nMedium\nFast\nVery Fast";
 static const char *peak_decay_opts  = "Very Slow\nSlow\nMedium\nFast\nVery Fast";
 static const char *db_range_opts    = "120 dB\n100 dB\n80 dB\n60 dB";
@@ -80,6 +82,10 @@ static lv_obj_t *s_dd_nf_enable;
 static lv_obj_t *s_lbl_nf_status;
 static lv_obj_t *s_btn_nf_capture;
 static lv_obj_t *s_sw_ambient;       /* toggle switch for live ambient noise subtraction */
+static lv_obj_t *s_sw_touch_click;        /* toggle switch for touch click sound */
+static lv_obj_t *s_dd_touch_click_style;  /* click sound style dropdown */
+static lv_obj_t *s_slider_touch_click_vol;    /* click sound volume slider */
+static lv_obj_t *s_lbl_touch_click_vol_val;
 static lv_obj_t *s_slider_brightness;
 static lv_obj_t *s_lbl_brightness_val;
 static lv_obj_t *s_dd_a_weight;
@@ -574,6 +580,51 @@ static void ambient_switch_cb(lv_event_t *e)
     settings_mgr_save(&s);
 }
 
+static void touch_click_switch_cb(lv_event_t *e)
+{
+    if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+    bool enabled = lv_obj_has_state(lv_event_get_target(e), LV_STATE_CHECKED);
+    display_ui_set_touch_click_enabled(enabled);
+    if (enabled && s_dd_touch_click_style)
+        touch_feedback_preview((touch_click_style_t)lv_dropdown_get_selected(s_dd_touch_click_style));
+    settings_t s;
+    screen_settings_collect(&s);
+    settings_mgr_save(&s);
+}
+
+static void touch_click_style_dd_cb(lv_event_t *e)
+{
+    if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+    int selected = (int)lv_dropdown_get_selected(lv_event_get_target(e));
+    display_ui_set_touch_click_style(selected);
+    /* Preview unconditionally, even if the switch is off, so the user can
+     * audition every style while choosing. */
+    touch_feedback_preview((touch_click_style_t)selected);
+    settings_t s;
+    screen_settings_collect(&s);
+    settings_mgr_save(&s);
+}
+
+static void touch_click_vol_slider_cb(lv_event_t *e)
+{
+    lv_event_code_t code = lv_event_get_code(e);
+    int v = (int)lv_slider_get_value(lv_event_get_target(e));
+    if (code == LV_EVENT_VALUE_CHANGED) {
+        if (s_lbl_touch_click_vol_val) {
+            char b[8];
+            snprintf(b, sizeof(b), "%d%%", v);
+            lv_label_set_text(s_lbl_touch_click_vol_val, b);
+        }
+    } else if (code == LV_EVENT_RELEASED) {
+        display_ui_set_touch_click_volume(v);
+        if (s_dd_touch_click_style)
+            touch_feedback_preview((touch_click_style_t)lv_dropdown_get_selected(s_dd_touch_click_style));
+        settings_t s;
+        screen_settings_collect(&s);
+        settings_mgr_save(&s);
+    }
+}
+
 /* ── mic calibration ──────────────────────────────────────────── */
 
 static void update_cal_status_label(void)
@@ -953,6 +1004,19 @@ esp_err_t screen_settings_create(settings_changed_cb_t cb, void *ctx,
     s_dd_agc_target = row_dropdown(col2, "AGC Target:", agc_target_opts);
     s_dd_agc_speed  = row_dropdown(col2, "AGC Speed:",  agc_speed_opts);
 
+    make_group_header(col2, "TOUCH FEEDBACK");
+    s_sw_touch_click = row_switch(col2, "Touch Click Sound:");
+    lv_obj_add_event_cb(s_sw_touch_click, touch_click_switch_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_add_state(s_sw_touch_click, LV_STATE_CHECKED);
+    s_dd_touch_click_style = row_dropdown(col2, "Click Style:", touch_click_style_opts);
+    lv_obj_add_event_cb(s_dd_touch_click_style, touch_click_style_dd_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    s_slider_touch_click_vol = row_slider(col2, "Click Volume:", &s_lbl_touch_click_vol_val);
+    lv_slider_set_range(s_slider_touch_click_vol, 0, 100);
+    lv_slider_set_value(s_slider_touch_click_vol, 70, LV_ANIM_OFF);
+    lv_label_set_text(s_lbl_touch_click_vol_val, "70%");
+    lv_obj_add_event_cb(s_slider_touch_click_vol, touch_click_vol_slider_cb, LV_EVENT_VALUE_CHANGED, NULL);
+    lv_obj_add_event_cb(s_slider_touch_click_vol, touch_click_vol_slider_cb, LV_EVENT_RELEASED, NULL);
+
     make_group_header(col2, "STARTUP");
     s_dd_splash = row_dropdown(col2, "Splash Screen:", splash_opts);
     make_note(col2, "Applies on the next restart.", &lv_font_montserrat_12);
@@ -1059,6 +1123,9 @@ void screen_settings_collect(settings_t *out)
     out->agc_target_dbfs         = agc_target_index_to_dbfs(lv_dropdown_get_selected(s_dd_agc_target));
     out->agc_speed               = (int)lv_dropdown_get_selected(s_dd_agc_speed);
     out->splash_seconds          = splash_index_to_seconds(lv_dropdown_get_selected(s_dd_splash));
+    out->touch_click_enabled     = lv_obj_has_state(s_sw_touch_click, LV_STATE_CHECKED);
+    out->touch_click_style       = (int)lv_dropdown_get_selected(s_dd_touch_click_style);
+    out->touch_click_volume      = (int)lv_slider_get_value(s_slider_touch_click_vol);
 }
 
 /* Update every widget + s_cur_cfg from cfg WITHOUT firing the changed
@@ -1109,6 +1176,23 @@ void screen_settings_sync_from(const settings_t *cfg)
 
     if (cfg->ambient_noise_enabled) lv_obj_add_state(s_sw_ambient, LV_STATE_CHECKED);
     else                            lv_obj_remove_state(s_sw_ambient, LV_STATE_CHECKED);
+
+    if (cfg->touch_click_enabled) lv_obj_add_state(s_sw_touch_click, LV_STATE_CHECKED);
+    else                          lv_obj_remove_state(s_sw_touch_click, LV_STATE_CHECKED);
+    lv_dropdown_set_selected(s_dd_touch_click_style,
+        ((unsigned)cfg->touch_click_style < SETTINGS_TOUCH_CLICK_COUNT)
+            ? (uint16_t)cfg->touch_click_style : SETTINGS_TOUCH_CLICK_CLASSIC);
+    {
+        int vol = cfg->touch_click_volume;
+        if (vol < 0) vol = 0;
+        if (vol > 100) vol = 100;
+        lv_slider_set_value(s_slider_touch_click_vol, vol, LV_ANIM_OFF);
+        if (s_lbl_touch_click_vol_val) {
+            char b[8];
+            snprintf(b, sizeof(b), "%d%%", vol);
+            lv_label_set_text(s_lbl_touch_click_vol_val, b);
+        }
+    }
 
     screen_settings_sync_brightness(cfg->screen_brightness);
 }

@@ -70,6 +70,28 @@ menu "Audio Source"
             GPIO connected to the ES8311 SDOUT (microphone capture data).
             GPIO 11.
 
+    config AUDIO_SOURCE_SPEAKER_AMP_ENABLE_GPIO
+        int "Speaker amplifier enable GPIO"
+        default 53
+        help
+            The onboard speaker path is ES8311 -> NS4150B Class-D amplifier
+            -> JST speaker connector. The NS4150B is a separate chip from
+            the codec, driven by a plain GPIO (not an I2C register), and
+            defaults to shutdown/muted at reset — GPIO 53 on both the
+            EV-Board v1.5.2 and P4X v1.6 (peripheral-identical boards).
+            The NS4150B is rated to drive a 4 ohm / 3 W speaker directly,
+            so no separate external amplifier is needed.
+
+    config AUDIO_SOURCE_I2S_INITIAL_VOICE_VOLUME
+        int "Initial speaker/DAC volume (0-100)"
+        default 70
+        range 0 100
+        help
+            ES8311 DAC volume used for touch-click playback. The downstream
+            NS4150B amplifier (see AUDIO_SOURCE_SPEAKER_AMP_ENABLE_GPIO) is
+            rated for a real 3 W speaker, so keep this conservative rather
+            than defaulting to maximum.
+
     config AUDIO_SOURCE_ES8311_I2C_ADDR
         hex "ES8311 I2C address"
         default 0x18

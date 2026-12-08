@@ -1,0 +1,15 @@
+idf_component_register(
+    SRCS
+        "src/touch_feedback.c"
+        "src/click_tones.c"
+    INCLUDE_DIRS
+        "include"
+    PRIV_INCLUDE_DIRS
+        "src"
+    REQUIRES
+        esp_common
+    PRIV_REQUIRES
+        freertos
+        audio_source
+        log
+)
