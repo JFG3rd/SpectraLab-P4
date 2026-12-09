@@ -133,13 +133,13 @@ static IRAM_ATTR bool on_color_trans_done_cb(esp_lcd_panel_handle_t panel,
 
 /* Probe for a GT911 at a specific I2C address; on success return the touch
  * handle, otherwise free the IO handle and return NULL so the caller can try
- * the alternate address. The BSP builds the IO config by hand (scl_speed_hz
- * must be 0 for the legacy i2c_lcd driver the BSP forces). */
+ * the alternate address. Runs on the BSP's new-driver (i2c_master) bus, which
+ * BSP 5 owns; the new driver needs an explicit per-device SCL speed. */
 static esp_lcd_touch_handle_t gt911_try_addr(lv_display_t *disp, uint16_t addr)
 {
     (void)disp;
     const esp_lcd_panel_io_i2c_config_t tp_io_cfg = {
-        .scl_speed_hz        = 0,
+        .scl_speed_hz        = 400000,
         .dev_addr            = addr,
         .control_phase_bytes = 1,
         .dc_bit_offset       = 0,
@@ -147,7 +147,8 @@ static esp_lcd_touch_handle_t gt911_try_addr(lv_display_t *disp, uint16_t addr)
         .flags               = { .disable_control_phase = 1 },
     };
     esp_lcd_panel_io_handle_t tp_io = NULL;
-    if (esp_lcd_new_panel_io_i2c_v1(BSP_I2C_NUM, &tp_io_cfg, &tp_io) != ESP_OK)
+    i2c_master_bus_handle_t bus = bsp_i2c_get_handle();
+    if (!bus || esp_lcd_new_panel_io_i2c(bus, &tp_io_cfg, &tp_io) != ESP_OK)
         return NULL;
 
     const esp_lcd_touch_config_t tp_cfg = {
@@ -214,7 +215,7 @@ esp_err_t display_hw_init(lv_display_t **disp_out)
         .dpi_clk_src        = MIPI_DSI_DPI_CLK_SRC_DEFAULT,
         .dpi_clock_freq_mhz = 52,
         .virtual_channel    = 0,
-        .pixel_format       = LCD_COLOR_PIXEL_FORMAT_RGB565,
+        .in_color_format    = LCD_COLOR_FMT_RGB565,
         .num_fbs            = 1,
         .video_timing = {
             .h_size            = 1024,
@@ -226,11 +227,10 @@ esp_err_t display_hw_init(lv_display_t **disp_out)
             .vsync_pulse_width = 1,
             .vsync_front_porch = 12,
         },
-        .flags.use_dma2d = true,
     };
 
+    /* ek79007 >= 2.0 is MIPI-only, so the old use_mipi_interface flag is gone. */
     ek79007_vendor_config_t vendor_cfg = {
-        .flags = { .use_mipi_interface = 1 },
         .mipi_config = {
             .dsi_bus    = mipi_dsi_bus,
             .dpi_config = &dpi_cfg,
@@ -248,6 +248,9 @@ esp_err_t display_hw_init(lv_display_t **disp_out)
     ESP_RETURN_ON_ERROR(esp_lcd_new_panel_ek79007(io, &panel_dev_cfg, &panel),
                         TAG, "panel_ek79007 failed");
     s_panel = panel;   /* retained for framebuffer access (screenshots) */
+    /* IDF 6 replaced dpi_config.flags.use_dma2d with this call, made after the
+     * panel exists and before it is initialised (as BSP 5 does). */
+    ESP_RETURN_ON_ERROR(esp_lcd_dpi_panel_enable_dma2d(panel), TAG, "DMA2D enable failed");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_reset(panel), TAG, "panel reset failed");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_init(panel),  TAG, "panel init failed");
 
@@ -320,11 +323,8 @@ esp_err_t display_hw_init(lv_display_t **disp_out)
     /* Step 9: Touch (GT911) → LVGL input device. Non-fatal if it fails —
      * the display is still usable read-only, just without touch nav.
      *
-     * Not using bsp_touch_new(): it hardcodes ESP_LCD_TOUCH_IO_I2C_GT911_CONFIG(),
-     * whose scl_speed_hz=100000 default is rejected by the legacy I2C LCD-IO
-     * path the BSP forces (esp_lcd_new_panel_io_i2c_v1 requires scl_speed_hz
-     * == 0 — "scl_speed_hz is not need to set in legacy i2c_lcd driver").
-     * Build the same IO config by hand with scl_speed_hz cleared instead. */
+     * Not using bsp_touch_new(): it probes only the primary GT911 address,
+     * and this board's GT911 can latch either (see below). */
     esp_err_t touch_err = bsp_i2c_init();
     if (touch_err != ESP_OK && touch_err != ESP_ERR_INVALID_STATE) {
         ESP_LOGW(TAG, "touch: bsp_i2c_init failed: %s; touch input disabled",

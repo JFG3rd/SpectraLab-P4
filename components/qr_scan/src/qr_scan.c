@@ -11,7 +11,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "linux/videodev2.h"
-#include "driver/i2c.h"
+#include "bsp/esp32_p4_function_ev_board.h"   /* bsp_i2c_get_handle() */
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_timer.h"
@@ -22,16 +22,14 @@
 
 static const char *TAG = "qr_scan";
 
-/* SCCB (camera control) bus. NOTE: esp_video brings this up with the *new*
- * i2c_master driver on port 0, while the board bus (GT911 touch + ES8311
- * codec) is the *legacy* driver on CONFIG_BSP_I2C_NUM — over the very same
- * GPIO 7/8 pads. A pad carries one output signal, so starting the camera
- * detaches the board bus and esp_video_deinit() resets the pads outright.
- * qr_scan_board_i2c_reclaim() below hands them back; without it touch and
- * audio stay dead until reboot. */
-#define QR_SCAN_I2C_PORT          0
-#define QR_SCAN_I2C_SCL_PIN       8
-#define QR_SCAN_I2C_SDA_PIN       7
+/* SCCB (camera control) bus: the BSP's board I2C bus (GPIO 7/8), shared with
+ * the GT911 touch and ES8311 codec. Since BSP 5 that bus is a new-driver
+ * i2c_master bus, so esp_video attaches the sensor to it as one more device
+ * (init_sccb = false) instead of creating a second controller on the same
+ * pads — which, under BSP 3's legacy driver, detached touch and audio for the
+ * whole scan and needed a pad "reclaim" afterwards (old CLAUDE.md gotcha 13).
+ * esp_video never deletes a bus it did not create, so teardown leaves the
+ * board bus intact. */
 #define QR_SCAN_I2C_FREQ_HZ       100000
 #define QR_SCAN_RESET_PIN         (-1)
 #define QR_SCAN_PWDN_PIN          (-1)
@@ -51,9 +49,6 @@ static const char *TAG = "qr_scan";
  * stream native — 800x800 or 1280x720. Decimating by an integer factor before
  * quirc cuts the per-frame work ~4x with no meaningful loss of QR range. */
 #define QR_SCAN_DECODE_MAX_W      640
-/* Board (touch + codec) I2C bus we have to hand the pads back to. */
-#define QR_SCAN_BOARD_I2C_PORT    CONFIG_BSP_I2C_NUM
-#define QR_SCAN_BOARD_I2C_FREQ_HZ CONFIG_BSP_I2C_CLK_SPEED_HZ
 
 typedef struct {
     void  *addr;
@@ -79,15 +74,12 @@ static qr_scan_state_t s_state = {
     .fd = -1,
 };
 
-static const esp_video_init_csi_config_t s_csi_config = {
+/* Not const: i2c_handle is filled in from the BSP at init time. */
+static esp_video_init_csi_config_t s_csi_config = {
     .sccb_config = {
-        .init_sccb = true,
-        .i2c_config = {
-            .port = QR_SCAN_I2C_PORT,
-            .scl_pin = QR_SCAN_I2C_SCL_PIN,
-            .sda_pin = QR_SCAN_I2C_SDA_PIN,
-        },
-        .freq = QR_SCAN_I2C_FREQ_HZ,
+        .init_sccb  = false,
+        .i2c_handle = NULL,
+        .freq       = QR_SCAN_I2C_FREQ_HZ,
     },
     .reset_pin = QR_SCAN_RESET_PIN,
     .pwdn_pin = QR_SCAN_PWDN_PIN,
@@ -223,9 +215,7 @@ static bool qr_scan_parse_wifi_payload(const char *payload, qr_scan_result_t *ou
  * the second and every one after it fail. Re-initialising cannot recover it,
  * because the deinit that would clean up is the step that fails.
  *
- * esp_video_{init,deinit}_with_flags() lets us simply never destroy it. The
- * SCCB I2C bus teardown is unconditional in deinit, so cycling MIPI_CSI alone
- * still frees GPIO 7/8 for qr_scan_board_i2c_reclaim() to hand back. */
+ * esp_video_{init,deinit}_with_flags() lets us simply never destroy it. */
 static bool s_isp_device_up;    /* one-shot, deliberately never cleared */
 
 static esp_err_t qr_scan_ensure_video_init(void)
@@ -234,6 +224,12 @@ static esp_err_t qr_scan_ensure_video_init(void)
 
     if (s_state.video_initialized) {
         return ESP_OK;
+    }
+
+    if (!s_csi_config.sccb_config.i2c_handle) {
+        s_csi_config.sccb_config.i2c_handle = bsp_i2c_get_handle();
+        ESP_RETURN_ON_FALSE(s_csi_config.sccb_config.i2c_handle != NULL,
+                            ESP_ERR_INVALID_STATE, TAG, "board I2C bus not up");
     }
 
     if (!s_isp_device_up) {
@@ -270,34 +266,6 @@ static void qr_scan_deinit_video(void)
     /* MIPI_CSI only — see the note above on why the ISP device stays up. */
     esp_video_deinit_with_flags(ESP_VIDEO_INIT_FLAGS_MIPI_CSI);
     s_state.video_initialized = false;
-}
-
-/* Re-attach GPIO 7/8 to the board's legacy I2C controller after the camera
- * SCCB bus stole (and then reset) them — see the note by QR_SCAN_I2C_PORT.
- *
- * i2c_param_config() reprograms the controller and re-runs the pin routing
- * without touching the installed driver, so the live es8311 handle and the
- * GT911 panel-io — which only store the port number — stay valid. Deliberately
- * NOT i2c_driver_delete()/install(): that would race the AGC's ES8311 PGA
- * writes from the DSP task. */
-static void qr_scan_board_i2c_reclaim(void)
-{
-    const i2c_config_t conf = {
-        .mode             = I2C_MODE_MASTER,
-        .sda_io_num       = QR_SCAN_I2C_SDA_PIN,
-        .sda_pullup_en    = GPIO_PULLUP_DISABLE,
-        .scl_io_num       = QR_SCAN_I2C_SCL_PIN,
-        .scl_pullup_en    = GPIO_PULLUP_DISABLE,
-        .master.clk_speed = QR_SCAN_BOARD_I2C_FREQ_HZ,
-    };
-    esp_err_t ret = i2c_param_config(QR_SCAN_BOARD_I2C_PORT, &conf);
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "board I2C reclaim failed: %s — touch/audio will stay dead",
-                 esp_err_to_name(ret));
-    } else {
-        ESP_LOGI(TAG, "board I2C port %d reclaimed on GPIO %d/%d",
-                 QR_SCAN_BOARD_I2C_PORT, QR_SCAN_I2C_SCL_PIN, QR_SCAN_I2C_SDA_PIN);
-    }
 }
 
 static void qr_scan_cleanup_buffers(qr_scan_map_buf_t bufs[], int count)
@@ -700,8 +668,6 @@ done:
         s_state.fd = -1;
     }
     qr_scan_deinit_video();
-    /* Must follow the deinit: that is what resets the shared GPIO 7/8 pads. */
-    qr_scan_board_i2c_reclaim();
     /* Emit the final status BEFORE clearing `running`: that flag is what the
      * UI polls to decide the session is over, and reaping it first would let
      * the UI tear the session down a tick ahead of the reason it ended. */

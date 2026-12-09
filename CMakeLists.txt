@@ -30,8 +30,12 @@ project(SpectraLab-P4)
 # project() puts it after the restore and before the link.
 #
 # Idempotent — on later configures the member is already gone.
+# The archive name varies by esp_ipa release and silicon/libc variant
+# (libesp_ipa.a, libesp_ipa_p4_less_v3.a, libesp_ipa_p4_less_v3_newlib.a, ...);
+# esp_ipa 2.5.0 moved the dummy into the variant archives, and a glob that
+# only matched libesp_ipa.a silently stopped stripping anything.
 file(GLOB _ipa_prebuilt_libs
-     "${CMAKE_SOURCE_DIR}/managed_components/espressif__esp_ipa/lib/*/*/libesp_ipa.a")
+     "${CMAKE_SOURCE_DIR}/managed_components/espressif__esp_ipa/lib/*/*/libesp_ipa*.a")
 foreach(_ipa_lib ${_ipa_prebuilt_libs})
     execute_process(COMMAND "${CMAKE_AR}" t "${_ipa_lib}"
                     OUTPUT_VARIABLE _ipa_members ERROR_QUIET)
@@ -40,3 +44,57 @@ foreach(_ipa_lib ${_ipa_prebuilt_libs})
         message(STATUS "esp_ipa: stripped stale esp_video_ipa_config.c.obj from ${_ipa_lib}")
     endif()
 endforeach()
+
+# ── esp_hosted: keep its forced include on esp_hosted's own sources ─────────
+#
+# esp_hosted >= 3.0 force-includes eh_host_port_master_config.h into every
+# host-side source via an INTERFACE compile option on eh_host_config,
+# "SHELL:-include eh_host_port_master_config.h". Through esp_hosted's INTERFACE
+# libraries that option propagates to every consumer, the app included, and
+# PlatformIO's espidf builder (pioarduino 61.04.00) then breaks it twice:
+#   1. get_app_flags() sorts the app's flags alphabetically, tearing
+#      "-include" from its file name: GCC reads the header as a second input
+#      ("cannot specify '-o' with '-c' ... with multiple files");
+#   2. it merges the app's flags into the GLOBAL environment, so the header
+#      reaches every component and the bootloader, where esp_hosted's Kconfig
+#      is absent and the header hits its own "No Slave Target" #error.
+#
+# So: drop the option from eh_host_config's interface, and add it instead as a
+# PRIVATE option on every compiled target defined under the esp_hosted
+# component directory, in GCC's joined form -include<abs path>, which is a
+# single token and needs no include path. Runs after project(), before CMake
+# generates the code model PlatformIO reads. A post: SCons script cannot do
+# this: the builder clones per-component environments before it runs.
+# Re-check on every platform/esp_hosted bump; delete once the builder stops
+# sorting and globally merging app flags.
+function(_spectralab_collect_targets dir out_var)
+    get_property(_targets DIRECTORY "${dir}" PROPERTY BUILDSYSTEM_TARGETS)
+    get_property(_subdirs DIRECTORY "${dir}" PROPERTY SUBDIRECTORIES)
+    foreach(_sub IN LISTS _subdirs)
+        _spectralab_collect_targets("${_sub}" _sub_targets)
+        list(APPEND _targets ${_sub_targets})
+    endforeach()
+    set(${out_var} "${_targets}" PARENT_SCOPE)
+endfunction()
+
+if(TARGET eh_host_config)
+    get_target_property(_eh_opts eh_host_config INTERFACE_COMPILE_OPTIONS)
+    get_target_property(_eh_incs eh_host_config INTERFACE_INCLUDE_DIRECTORIES)
+    find_file(_eh_hdr eh_host_port_master_config.h PATHS ${_eh_incs} NO_DEFAULT_PATH)
+    if(_eh_opts AND _eh_hdr)
+        list(FILTER _eh_opts EXCLUDE REGEX "^SHELL:-include[ \t]")
+        set_target_properties(eh_host_config PROPERTIES INTERFACE_COMPILE_OPTIONS "${_eh_opts}")
+
+        idf_component_get_property(_eh_dir espressif__esp_hosted COMPONENT_DIR)
+        _spectralab_collect_targets("${_eh_dir}" _eh_targets)
+        set(_eh_n 0)
+        foreach(_t IN LISTS _eh_targets)
+            get_target_property(_type ${_t} TYPE)
+            if(_type MATCHES "^(STATIC_LIBRARY|OBJECT_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY)$")
+                target_compile_options(${_t} PRIVATE "-include${_eh_hdr}")
+                math(EXPR _eh_n "${_eh_n} + 1")
+            endif()
+        endforeach()
+        message(STATUS "esp_hosted: forced include moved to ${_eh_n} own targets")
+    endif()
+endif()

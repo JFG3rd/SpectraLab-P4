@@ -1,7 +1,6 @@
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "driver/i2c.h"
 #include "driver/i2s_std.h"
 #include "driver/gpio.h"
 #include "esp_log.h"
@@ -10,61 +9,88 @@
 #include "bsp/esp32_p4_function_ev_board.h"
 #include "sdkconfig.h"
 #include "audio_source.h"
-#include "es8311.h"
+#include "esp_codec_dev_defaults.h"
+#include "es8311_codec.h"
 
 static const char *TAG = "audio_i2s";
 
-/* ── ES8311 codec init ────────────────────────────────────────────
+/* ── ES8311 codec control ────────────────────────────────────────
  *
- * Uses the official espressif/es8311 driver rather than hand-rolled
- * register writes: a prior hand-rolled version mismapped several
- * registers against the real ES8311 register map (e.g. treated 0x17
- * as an HPF enable when it is actually ADC volume, and 0x0F as PGA
- * gain when it is actually a system low-power register), leaving the
- * codec's clocks/ADC path effectively dead — mic data read back as
- * flat silence regardless of input. */
+ * Uses esp_codec_dev's ES8311 driver for CONTROL only (register setup, clock
+ * dividers, mic gain, DAC volume/mute); the I2S data path below stays ours.
+ * The older espressif/es8311 component only speaks the legacy I2C driver,
+ * while BSP 5 owns the board bus with the new i2c_master driver — so the
+ * codec now runs on the BSP's bus handle like the touch controller does.
+ *
+ * (History: a hand-rolled register implementation before either driver
+ * mismapped several ES8311 registers and left the ADC path dead.) */
 
-#define ES8311_ADDR     CONFIG_AUDIO_SOURCE_ES8311_I2C_ADDR
+/* esp_codec_dev takes the 8-bit (write) address; Kconfig holds the 7-bit. */
+#define ES8311_ADDR_8BIT   ((uint8_t)(CONFIG_AUDIO_SOURCE_ES8311_I2C_ADDR << 1))
+#define ES8311_REG_DAC_VOL 0x32   /* DAC volume, 0.5 dB/step, 0xBF = 0 dB */
 
-static es8311_handle_t s_es8311_dev;
+static const audio_codec_ctrl_if_t *s_codec_ctrl;
+static const audio_codec_gpio_if_t *s_codec_gpio;
+static const audio_codec_if_t      *s_codec;
 
-/* ES8311 is configured as I2S slave: it takes MCLK/BCLK/LRCK from the
- * I2S master (ESP32-P4) and uses them to clock its ADC pipeline.
- * MCLK = 256 × fs, matching I2S_MCLK_MULTIPLE_256 set on the I2S side. */
+/* Same percent -> register curve as the espressif/es8311 driver this
+ * replaces, so existing click-volume settings sound the same. */
+static int volume_pct_to_reg(int pct)
+{
+    if (pct <= 0)  return 0;
+    if (pct > 100) pct = 100;
+    return pct * 256 / 100 - 1;
+}
+
+/* ES8311 is the I2S slave: it takes MCLK/BCLK/LRCK from the ESP32-P4 and uses
+ * them to clock its ADC/DAC. MCLK = 256 x fs (mclk_div default), matching
+ * I2S_MCLK_MULTIPLE_256 on the I2S side. */
 static esp_err_t es8311_init_i2s_slave(uint32_t sample_rate)
 {
-    s_es8311_dev = es8311_create(BSP_I2C_NUM, ES8311_ADDR);
-    ESP_RETURN_ON_FALSE(s_es8311_dev != NULL, ESP_ERR_NO_MEM, TAG, "es8311_create failed");
+    i2c_master_bus_handle_t bus = bsp_i2c_get_handle();
+    ESP_RETURN_ON_FALSE(bus != NULL, ESP_ERR_INVALID_STATE, TAG, "board I2C bus not up");
 
-    es8311_clock_config_t clk_cfg = {
-        .mclk_inverted      = false,
-        .sclk_inverted      = false,
-        .mclk_from_mclk_pin = true,
-        .mclk_frequency     = (int)(sample_rate * 256),
-        .sample_frequency   = (int)sample_rate,
+    audio_codec_i2c_cfg_t i2c_cfg = {
+        .port       = BSP_I2C_NUM,
+        .addr       = ES8311_ADDR_8BIT,
+        .bus_handle = bus,
     };
-    ESP_RETURN_ON_ERROR(es8311_init(s_es8311_dev, &clk_cfg,
-                                    ES8311_RESOLUTION_16, ES8311_RESOLUTION_16),
-                        TAG, "es8311_init failed");
+    s_codec_ctrl = audio_codec_new_i2c_ctrl(&i2c_cfg);
+    s_codec_gpio = audio_codec_new_gpio();
+    ESP_RETURN_ON_FALSE(s_codec_ctrl && s_codec_gpio, ESP_ERR_NO_MEM, TAG,
+                        "codec ctrl/gpio interface alloc failed");
 
-    /* Analog mic input (not PDM digital mic). Default gain is 6 dB (lowest
-     * practical hardware step) — conservative starting point that users can
-     * adjust up via the settings screen (audio_source_set_mic_gain_db). */
-    ESP_RETURN_ON_ERROR(es8311_microphone_config(s_es8311_dev, false),
-                        TAG, "es8311_microphone_config failed");
-    ESP_RETURN_ON_ERROR(es8311_microphone_gain_set(s_es8311_dev, ES8311_MIC_GAIN_6DB),
-                        TAG, "es8311_microphone_gain_set failed");
+    es8311_codec_cfg_t es_cfg = {
+        .ctrl_if     = s_codec_ctrl,
+        .gpio_if     = s_codec_gpio,
+        .codec_mode  = ESP_CODEC_DEV_WORK_MODE_BOTH,   /* mic ADC + speaker DAC */
+        .pa_pin      = -1,       /* NS4150B enable is driven by speaker_amp_enable() */
+        .master_mode = false,    /* codec is I2S slave */
+        .use_mclk    = true,
+        .digital_mic = false,    /* analog mic */
+    };
+    s_codec = es8311_codec_new(&es_cfg);
+    ESP_RETURN_ON_FALSE(s_codec != NULL, ESP_FAIL, TAG, "es8311_codec_new failed");
+
+    esp_codec_dev_sample_info_t fs = {
+        .sample_rate     = sample_rate,
+        .channel         = 2,
+        .bits_per_sample = 16,
+    };
+    ESP_RETURN_ON_FALSE(s_codec->set_fs(s_codec, &fs) == ESP_CODEC_DEV_OK, ESP_FAIL,
+                        TAG, "ES8311 set_fs failed");
+    ESP_RETURN_ON_FALSE(s_codec->enable(s_codec, true) == ESP_CODEC_DEV_OK, ESP_FAIL,
+                        TAG, "ES8311 enable failed");
+
+    /* Default gain 6 dB (lowest practical hardware step) — conservative
+     * starting point; the settings screen / AGC raise it as needed. */
+    s_codec->set_mic_gain(s_codec, 6.0f);
 
     /* DAC/speaker-out path, for touch click feedback. Conservative default —
-     * the NS4150B amp downstream (see speaker_amp_enable()) is rated for a
-     * real 3 W speaker, so this stays well below its max rather than
-     * defaulting to full-scale. */
-    ESP_RETURN_ON_ERROR(es8311_voice_volume_set(s_es8311_dev,
-                                                CONFIG_AUDIO_SOURCE_I2S_INITIAL_VOICE_VOLUME,
-                                                NULL),
-                        TAG, "es8311_voice_volume_set failed");
-    ESP_RETURN_ON_ERROR(es8311_voice_mute(s_es8311_dev, false),
-                        TAG, "es8311_voice_mute failed");
+     * the NS4150B amp downstream is rated for a real 3 W speaker. */
+    s_codec->set_reg(s_codec, ES8311_REG_DAC_VOL,
+                     volume_pct_to_reg(CONFIG_AUDIO_SOURCE_I2S_INITIAL_VOICE_VOLUME));
+    s_codec->mute(s_codec, false);
 
     vTaskDelay(pdMS_TO_TICKS(100));
     ESP_LOGI(TAG, "ES8311 ready (I2S slave, %lu Hz, 16-bit)", sample_rate);
@@ -232,29 +258,20 @@ bool     audio_i2s_is_connected(void)    { return s_rx_chan != NULL; }
 
 esp_err_t audio_i2s_set_speaker_volume(int volume_pct)
 {
-    ESP_RETURN_ON_FALSE(s_es8311_dev != NULL, ESP_ERR_INVALID_STATE, TAG, "not initialized");
-    return es8311_voice_volume_set(s_es8311_dev, volume_pct, NULL);
-}
-
-static es8311_mic_gain_t mic_gain_db_to_enum(int gain_db)
-{
-    switch (gain_db) {
-    case 0:  return ES8311_MIC_GAIN_0DB;
-    case 6:  return ES8311_MIC_GAIN_6DB;
-    case 12: return ES8311_MIC_GAIN_12DB;
-    case 18: return ES8311_MIC_GAIN_18DB;
-    case 24: return ES8311_MIC_GAIN_24DB;
-    case 30: return ES8311_MIC_GAIN_30DB;
-    case 36: return ES8311_MIC_GAIN_36DB;
-    case 42: return ES8311_MIC_GAIN_42DB;
-    default: return ES8311_MIC_GAIN_36DB;
-    }
+    ESP_RETURN_ON_FALSE(s_codec != NULL, ESP_ERR_INVALID_STATE, TAG, "not initialized");
+    return s_codec->set_reg(s_codec, ES8311_REG_DAC_VOL, volume_pct_to_reg(volume_pct))
+               == ESP_CODEC_DEV_OK ? ESP_OK : ESP_FAIL;
 }
 
 esp_err_t audio_i2s_set_mic_gain_db(int gain_db)
 {
-    ESP_RETURN_ON_FALSE(s_es8311_dev != NULL, ESP_ERR_INVALID_STATE, TAG, "not initialized");
-    return es8311_microphone_gain_set(s_es8311_dev, mic_gain_db_to_enum(gain_db));
+    ESP_RETURN_ON_FALSE(s_codec != NULL, ESP_ERR_INVALID_STATE, TAG, "not initialized");
+    /* The PGA has 6 dB steps 0..42; the driver rounds down to a step, which
+     * matches the old enum mapping for every value the UI and AGC send.
+     * Out-of-range values keep the old fallback of 36 dB. */
+    if (gain_db < 0 || gain_db > 42 || gain_db % 6) gain_db = 36;
+    return s_codec->set_mic_gain(s_codec, (float)gain_db) == ESP_CODEC_DEV_OK
+               ? ESP_OK : ESP_FAIL;
 }
 
 bool audio_i2s_playback_ready(void) { return s_tx_chan != NULL; }
@@ -300,8 +317,11 @@ void audio_i2s_deinit(void)
         i2s_del_channel(s_tx_chan);
         s_tx_chan = NULL;
     }
-    if (s_es8311_dev) {
-        es8311_delete(s_es8311_dev);
-        s_es8311_dev = NULL;
+    if (s_codec) {
+        s_codec->close(s_codec);
+        audio_codec_delete_codec_if(s_codec);
+        s_codec = NULL;
     }
+    if (s_codec_ctrl) { audio_codec_delete_ctrl_if(s_codec_ctrl); s_codec_ctrl = NULL; }
+    if (s_codec_gpio) { audio_codec_delete_gpio_if(s_codec_gpio); s_codec_gpio = NULL; }
 }

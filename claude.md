@@ -3,7 +3,7 @@
 
 Real-time audio spectrum analyzer on the ESP32-P4 Function EV Board
 (1024×600 MIPI-DSI LCD, ES8311 I2S codec, USB UAC1 mic host, WiFi via
-on-board ESP32-C6, SD card, 32 MB PSRAM). PlatformIO + ESP-IDF 5.5.
+on-board ESP32-C6, SD card, 32 MB PSRAM). PlatformIO Core 6.2 + ESP-IDF 6.1.
 
 ## Build / Flash / Monitor
 
@@ -36,8 +36,21 @@ as the main component automatically, ESP-IDF looks for `main/`.
 
 - Each env has its own `sdkconfig.<env>`; silicon-revision keys
   (`ESP32P4_SELECTS_REV_LESS_V3`, `ESP32P4_REV_MIN_*`) live ONLY there,
-  never in `sdkconfig.defaults`. Chip rev ≥3.0 needs ESP-IDF ≥5.5.3
-  (platform pinned to pioarduino 55.03.39 = IDF v5.5.4).
+  never in `sdkconfig.defaults`. Chip rev ≥3.0 needs ESP-IDF ≥5.5.3.
+  Platform pinned to pioarduino 61.04.00 = IDF v6.1.1, which needs
+  PlatformIO Core ≥6.2.0 (Core 6.2 and the older IDF 5.5 platforms pin
+  different SCons versions and cannot be mixed). Last IDF 5.5 build:
+  branch `fallback/pre-toolchain-upgrade-2026-12` (55.03.39 + Core 6.1.19).
+- The VS Code PlatformIO extension re-runs `project init` (a full CMake
+  configure + component-manager sync) whenever `platformio.ini` changes. A
+  CLI build started at the same time races it on `managed_components/` and
+  fails with "Directory not empty" / FileNotFoundError — wait for it.
+- **esp_hosted ≥3.0 forced include** (root `CMakeLists.txt`, after
+  `project()`): its `-include eh_host_port_master_config.h` interface
+  option is moved onto esp_hosted's own targets as `-include<abs path>`.
+  The pioarduino builder sorts the app's flags (splitting the two tokens)
+  and merges them into the global env (reaching the bootloader, where the
+  header `#error`s). Re-check on every platform/esp_hosted bump.
 - `tools/check_chip_rev.py` probes the connected chip before every upload
   and aborts on env/silicon mismatch — flashing the wrong image leaves a
   board unbootable until reflashed. Don't remove it from platformio.ini.
@@ -142,16 +155,18 @@ as the main component automatically, ESP-IDF looks for `main/`.
     the P4X can keep rebooting into ROM download mode ("waiting for
     download") — no software reset clears it (RTS, watchdog, JTAG, SW
     all fail). Only the physical RST button or a power cycle recovers.
-13. **Camera SCCB steals the board I2C pads**: esp_video brings up a
-    *new-driver* i2c_master on port 0 / GPIO 8+7, but GT911 touch and the
-    ES8311 codec are the *legacy* driver on `CONFIG_BSP_I2C_NUM` over the
-    same pads. A pad carries one output signal, so starting the camera
-    detaches the board bus, and `esp_video_deinit()` resets the pads
-    outright — touch and audio stay dead until reboot unless
-    `qr_scan_board_i2c_reclaim()` re-runs `i2c_param_config()` after the
-    deinit. (`CONFIG_I2C_SKIP_LEGACY_CONFLICT_CHECK=y` is what lets the
-    collision happen quietly.) Touch is suspended for the whole scan;
-    the panel button exists because it is the only input that survives.
+13. **One board I2C bus, new driver only.** BSP 5 brings up GPIO 7/8 as a
+    *new-driver* `i2c_master` bus (`bsp_i2c_get_handle()`); GT911 touch
+    (`esp_lcd_new_panel_io_i2c`), the ES8311 (via `esp_codec_dev`, control
+    only — I2S data stays in `audio_i2s.c`) and the camera SCCB
+    (`init_sccb = false`, `i2c_handle` = the BSP bus) are all devices on it.
+    Never add a legacy `driver/i2c.h` user or a second controller on those
+    pads: under BSP 3 the camera created its own bus there, which detached
+    touch and audio for the whole scan and needed a pad "reclaim" after
+    deinit. esp_video only deletes buses it created, so teardown is safe.
+    The `espressif/es8311` component is legacy-only — don't bring it back.
+    Touch is still suspended during a scan (kept from the old design; with a
+    shared bus it may no longer be necessary — test before removing).
 14. **`VIDIOC_DQBUF` cannot be interrupted**: esp_video hardcodes
     `portMAX_DELAY` and `esp_video_stop_capture()` *drains* `ready_sem`
     instead of giving it, so STREAMOFF from another task will not wake a
@@ -183,7 +198,7 @@ as the main component automatically, ESP-IDF looks for `main/`.
     Header layout is identical on v1.5.2 and P4X v1.6 for these pins.
 
 18. **Camera ISP tuning (IPA) — the generated table must win the link.**
-    `espressif__esp_ipa`'s prebuilt `lib/<tgt>/<idf>/libesp_ipa.a` ships an
+    `espressif__esp_ipa`'s prebuilt `lib/<tgt>/<idf>/libesp_ipa*.a` ships an
     `esp_video_ipa_config.c.obj` built from Espressif's `test_apps_dummy`
     JSON. It defines the same `esp_ipa_pipeline_get_config()` as the config
     generated from the real sensor JSONs, and esp_ipa's CMakeLists creates a
@@ -196,14 +211,17 @@ as the main component automatically, ESP-IDF looks for `main/`.
     `project()`** — it must be there, not in
     `tools/generate_esp_ipa_config.py`, because the component manager
     repopulates `managed_components/` during configure and would undo an
-    earlier strip. Verify before flashing:
+    earlier strip. The archive names change between esp_ipa releases
+    (2.5.0: `libesp_ipa_p4_less_v3_newlib.a` etc. under `v6.0+/`), so the
+    strip globs `libesp_ipa*.a` — a narrower glob silently strips nothing.
+    Verify before flashing:
     `grep esp_ipa_pipeline_get_config .pio/build/<env>/firmware.map`
-    must resolve to `libespressif__esp_ipa.a`, not `libesp_ipa.a`.
+    must resolve to `libespressif__esp_ipa.a`, not a prebuilt `libesp_ipa*.a`.
     The sc2336 tuning JSON is also per silicon revision
     (`CONFIG_ESP32P4_SELECTS_REV_LESS_V3` → eco4, else eco5);
     `tools/generate_esp_ipa_config.py` mirrors
     `espressif__esp_cam_sensor/project_include.cmake`.
-19. **esp_video is pinned to 2.3.0 — do not downgrade below 2.2.0.** 2.2.0
+19. **esp_video ≥2.6 (was pinned to 2.3.0) — never below 2.2.0.** 2.2.0
     fixed "AWB subwindow validation failure on ESP32-P4 chip revision >= 3.0":
     1.4.1's `isp_start_awb()` left `esp_isp_awb_config_t.subwindow`
     uninitialised, and only rev ≥3.0 validates it (rev <3 warns and ignores),
@@ -211,7 +229,9 @@ as the main component automatically, ESP-IDF looks for `main/`.
     `isp_start_wbg()` does a shadow-register update before any VSYNC (the
     sensor stream starts *after* the ISP), and rev-3 links the real
     `isp_ll_shadow_update_wbg()` where rev <3 gets a stub returning true.
-20. **The camera can only be started once per boot** (esp_video 2.3.0).
+20. **The camera can only be started once per boot** (seen on esp_video
+    2.3.0; NOT yet re-tested on 2.6.0 — do that and drop the workaround if
+    fixed).
     Teardown reports success but does not unregister the CSI video device, so
     the second `esp_video_init_with_flags(..., MIPI_CSI)` fails with "Failed
     to register video VFS dev name=video0" / `ESP_ERR_NO_MEM`. Nothing in

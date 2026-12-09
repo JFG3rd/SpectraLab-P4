@@ -11,11 +11,12 @@ idf_component_register(
         freertos
         esp_common
         heap
-        driver
+        esp_driver_i2s
+        esp_driver_gpio
         log
         esp32_p4_function_ev_board
     PRIV_REQUIRES
-        es8311
+        esp_codec_dev
         usb
         usb_host_uac
 )

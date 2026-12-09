@@ -15,7 +15,7 @@ idf_component_register(
         net_mgr
     PRIV_REQUIRES
         log
-        json
+        cjson
         app_update
         settings_mgr
         dsp_engine

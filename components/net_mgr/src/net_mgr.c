@@ -151,16 +151,18 @@ static void set_state(net_state_t ns, const char *why)
     s_state = ns;
 }
 
-/* Human-readable Wi-Fi disconnect reason (common subset of wifi_err_reason_t). */
+/* Human-readable Wi-Fi disconnect reason (common subset of wifi_err_reason_t).
+ * IDF 6 renamed reasons 4/6/7 to their 802.11 names (ASSOC_EXPIRE,
+ * NOT_AUTHED, NOT_ASSOCED); the strings keep the familiar short forms. */
 static const char *wifi_reason_str(uint8_t r)
 {
     switch (r) {
     case WIFI_REASON_AUTH_EXPIRE:            return "AUTH_EXPIRE";
     case WIFI_REASON_AUTH_LEAVE:             return "AUTH_LEAVE";
-    case WIFI_REASON_ASSOC_EXPIRE:           return "ASSOC_EXPIRE";
+    case WIFI_REASON_DISASSOC_DUE_TO_INACTIVITY: return "DISASSOC_INACTIVITY";
     case WIFI_REASON_ASSOC_TOOMANY:          return "ASSOC_TOOMANY";
-    case WIFI_REASON_NOT_AUTHED:             return "NOT_AUTHED";
-    case WIFI_REASON_NOT_ASSOCED:            return "NOT_ASSOCED";
+    case WIFI_REASON_CLASS2_FRAME_FROM_NONAUTH_STA: return "NOT_AUTHED";
+    case WIFI_REASON_CLASS3_FRAME_FROM_NONASSOC_STA: return "NOT_ASSOCED";
     case WIFI_REASON_ASSOC_LEAVE:            return "ASSOC_LEAVE";
     case WIFI_REASON_4WAY_HANDSHAKE_TIMEOUT: return "4WAY_HANDSHAKE_TIMEOUT (wrong password?)";
     case WIFI_REASON_BEACON_TIMEOUT:         return "BEACON_TIMEOUT (weak signal)";

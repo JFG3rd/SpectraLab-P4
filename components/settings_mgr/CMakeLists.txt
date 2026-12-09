@@ -9,6 +9,6 @@ idf_component_register(
         sdmmc
         esp_driver_sdmmc
         esp32_p4_function_ev_board
-        json
+        cjson
         dsp_engine
 )

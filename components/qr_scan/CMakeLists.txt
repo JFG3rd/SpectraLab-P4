@@ -10,5 +10,5 @@ idf_component_register(
         esp_video
         quirc
         freertos
-        driver       # legacy i2c_param_config() — reclaims the shared GPIO 7/8 pads
+        esp32_p4_function_ev_board   # bsp_i2c_get_handle(): SCCB shares the board bus
 )

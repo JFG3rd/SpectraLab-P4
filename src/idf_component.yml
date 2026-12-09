@@ -9,55 +9,55 @@
 ## interface). They are commented out here because they require companion
 ## firmware that must be provisioned separately; uncomment when ready.
 ##
-## Note: espressif/es8311 IS used (audio_source component) for codec init.
-## It uses i2c_master_write_to_device/i2c_master_write_read_device from the
-## legacy driver/i2c.h API, so it's fully compatible with the BSP's legacy
-## I2C driver shared with the touch controller — no new i2c_master bus
-## needed. A prior hand-rolled register-write implementation mismapped
-## several ES8311 registers and left the ADC path effectively dead.
+## Note: ES8311 codec control goes through espressif/esp_codec_dev on the
+## BSP's new-driver (i2c_master) bus. A prior hand-rolled register-write
+## implementation mismapped several ES8311 registers and left the ADC path
+## effectively dead.
 ##
 dependencies:
   espressif/esp32_p4_function_ev_board:
-    version: "^3"
+    version: "^5"
 
-  ## Pin esp_lvgl_port to 2.4.x — avoids assert(dsi_cfg != NULL) incompatibility
-  ## with BSP 3.0.1 that is fixed in 2.4.0 but broken again in 3.x.
+  ## display_init.c calls lvgl_port_add_disp_dsi() itself with a non-NULL
+  ## dsi_cfg, so the BSP 3.0.1 assert that once forced a 2.4.x pin is moot.
   espressif/esp_lvgl_port:
-    version: "~2.4.0"
+    version: "^2.9.0"
 
   ## FFT library — provides dsps_fft2r_fc32 (radix-2 complex FFT, float32).
   ## Supports power-of-two sizes from 16 to 16384 with PSRAM coefficient tables.
   espressif/esp-dsp:
-    version: "^1"
+    version: "^1.8.2"
 
   ## mDNS — Phase 2, but declared here so the component manager resolves it
   ## before the web_server component is added.
   espressif/mdns:
-    version: "^1"
+    version: "^1.15.1"
 
   ## Phase 2 M3: WiFi via the on-board ESP32-C6 companion chip (SDIO).
   ## The C6 ships pre-flashed with the ESP-Hosted slave firmware; the
   ## esp_wifi_remote component proxies the standard esp_wifi API to it.
   espressif/esp_wifi_remote:
-    version: "1.6.1"
+    version: "^1.6.5"
   espressif/esp_hosted:
-    version: "2.12.9"
+    version: "^3.1.0"
 
-  ## Official ES8311 codec driver — see note above.
-  espressif/es8311:
-    version: "^1"
+  ## ES8311 control: esp_codec_dev (also pulled in by the BSP). The older
+  ## espressif/es8311 component speaks only the legacy I2C driver, which
+  ## cannot share the BSP 5 new-driver bus.
+  espressif/esp_codec_dev:
+    version: "^1.5.11"
 
   ## USB Audio Class 1.0 host driver — UAC1 measurement microphones
   ## (miniDSP UMIK-1 and generic UAC1 mics), Phase 2 M1.
   espressif/usb_host_uac:
-    version: "^1"
+    version: "^1.5.1"
 
   ## Camera capture + QR decoding for on-device Wi-Fi provisioning.
   espressif/esp_video:
     ## 2.2.0 fixed "AWB subwindow validation failure on ESP32-P4 chip revision
     ## >= 3.0" — the uninitialised esp_isp_awb_config_t.subwindow that stopped
     ## the P4X from ever streaming. Do not go back below 2.2.0.
-    version: "~2.3.0"
+    version: "^2.6.0"
   espressif/quirc:
     version: "^1.2.0"
 
@@ -67,10 +67,13 @@ dependencies:
   ## The SK6805 is protocol-identical to the WS2812, so led_strip drives it
   ## with led_model = WS2812.
   espressif/button:
-    ## Pinned to 3.x: esp_lvgl_port 2.4 auto-compiles esp_lvgl_port_button.c
-    ## whenever this component is in the build, and that file is written
-    ## against the v3 API (v4 renamed iot_button_create and changed the
-    ## register_cb signature).
-    version: "^3.5.0"
+    ## v4 API (iot_button_new_gpio_device / iot_button_register_cb with
+    ## event args). esp_lvgl_port >= 2.5 targets v4 too.
+    version: "^4.2.3"
   espressif/led_strip:
-    version: "^3.0.0"
+    version: "^3.1.1"
+
+  ## cJSON (settings_mgr, web_server). ESP-IDF 6 removed the built-in
+  ## `json` component; this is its registry replacement, same cJSON.h API.
+  espressif/cjson:
+    version: "^1.7.19"

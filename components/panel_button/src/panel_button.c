@@ -134,37 +134,39 @@ static void panel_led_init(unsigned key)
 
 static esp_err_t panel_key_init(unsigned key)
 {
+    /* button v4: the timing config and the GPIO driver config are separate,
+     * and creation goes through the per-driver constructor. */
     const button_config_t btn_cfg = {
-        .type = BUTTON_TYPE_GPIO,
         /* An MX-style clicky switch bounces hard; the component debounces in
          * its own timer context, which is why this is not a raw GPIO ISR. */
         .long_press_time  = CONFIG_PANEL_BUTTON_LONG_PRESS_MS,
         .short_press_time = 0,   /* component default */
-        .gpio_button_config = {
-            .gpio_num     = s_key_pins[key].gpio,
-            /* The module ties SIG1 to VCC when pressed and pulls it down when
-             * released, so: active high, and keep the internal pull enabled
-             * (disable_pull = false) so an unplugged cable reads as
-             * "released" rather than floating. */
-            .active_level = 1,
-            .disable_pull = false,
-        },
+    };
+    const button_gpio_config_t gpio_cfg = {
+        .gpio_num     = s_key_pins[key].gpio,
+        /* The module ties SIG1 to VCC when pressed and pulls it down when
+         * released, so: active high, and keep the internal pull enabled
+         * (disable_pull = false) so an unplugged cable reads as "released"
+         * rather than floating. */
+        .active_level = 1,
+        .disable_pull = false,
     };
 
-    s_keys[key].btn = iot_button_create(&btn_cfg);
-    if (!s_keys[key].btn) {
+    s_keys[key].btn = NULL;
+    if (iot_button_new_gpio_device(&btn_cfg, &gpio_cfg, &s_keys[key].btn) != ESP_OK ||
+        !s_keys[key].btn) {
         ESP_LOGE(TAG, "key %u: button init failed on GPIO %d", key, s_key_pins[key].gpio);
         return ESP_FAIL;
     }
 
-    iot_button_register_cb(s_keys[key].btn, BUTTON_SINGLE_CLICK,
+    iot_button_register_cb(s_keys[key].btn, BUTTON_SINGLE_CLICK, NULL,
                            on_single_click, (void *)(uintptr_t)key);
     if (key == PANEL_KEY_ABORT) {
         /* Not overridable: this is the last-resort recovery. */
-        iot_button_register_cb(s_keys[key].btn, BUTTON_LONG_PRESS_START,
+        iot_button_register_cb(s_keys[key].btn, BUTTON_LONG_PRESS_START, NULL,
                                on_long_press, NULL);
     } else {
-        iot_button_register_cb(s_keys[key].btn, BUTTON_LONG_PRESS_START,
+        iot_button_register_cb(s_keys[key].btn, BUTTON_LONG_PRESS_START, NULL,
                                on_long_press_cb, (void *)(uintptr_t)key);
     }
 

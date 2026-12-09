@@ -1,5 +1,33 @@
 ## [Unreleased]
 
+### Changed — toolchain upgrade
+- PlatformIO Core 6.2.0, pioarduino platform 61.04.00 = **ESP-IDF 6.1.1**
+  (from 55.03.39 / IDF 5.5.4), GCC 15.2. Every managed component moved to
+  its latest release: BSP 5.2.4 (from 3.0.1), esp_lvgl_port 2.9.3, LVGL 9.6,
+  esp_hosted 3.1.0, esp_wifi_remote 1.6.5, esp_video 2.6.0, esp_ipa 2.5.0,
+  esp_cam_sensor 2.7.0, ek79007 2.0.2, button 4.2.3, mdns 1.15.1,
+  usb_host_uac 1.5.1, led_strip 3.1.1. The IDF 5.5 build is preserved on
+  branch `fallback/pre-toolchain-upgrade-2026-12` / tag
+  `v-pre-toolchain-upgrade`.
+- The board I2C bus is now a single new-driver `i2c_master` bus owned by
+  BSP 5. Touch, the ES8311 codec and the camera SCCB are all devices on it:
+  the codec moved from the legacy-only `espressif/es8311` component to
+  `esp_codec_dev` (control only; the I2S data path is unchanged, and mic gain
+  and click volume map exactly as before), and the camera borrows the BSP
+  bus instead of creating its own controller on the same pads — which
+  removes the post-scan pad "reclaim".
+- IDF 6 API moves: DPI `in_color_format` and `esp_lcd_dpi_panel_enable_dma2d()`,
+  cJSON from the registry (`espressif/cjson`), renamed Wi-Fi disconnect
+  reasons; button v4 API in `panel_button`.
+
+### Fixed
+- The esp_ipa dummy-tuning strip matched only `libesp_ipa.a`; esp_ipa 2.5.0
+  ships the dummy in `libesp_ipa_p4_less_v3_newlib.a` and friends, so the glob
+  is now `libesp_ipa*.a` (the camera's real tuning table would otherwise lose
+  the link again — CLAUDE.md gotcha 18).
+- Build workaround for esp_hosted 3.x's forced `-include`, which the
+  PlatformIO builder splits by sorting flags and spreads to the bootloader.
+
 ### Added
 - 180° display rotation for upside-down mounting: `Rotate 180` under DISPLAY
   on the Settings screen and *Rotate screen 180°* on the browser Settings page
