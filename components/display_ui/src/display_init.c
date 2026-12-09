@@ -28,6 +28,7 @@
 #include "esp_lvgl_port.h"
 #include "esp_lvgl_port_disp.h"
 #include "lvgl.h"
+#include "src/display/lv_display_private.h"   /* disp->flush_cb: no public getter */
 #include "display_init.h"
 #include "touch_gesture.h"
 
@@ -37,9 +38,82 @@ static const char *TAG = "display_init";
  * previously a local and thrown away at the end of init. */
 static esp_lcd_panel_handle_t s_panel;
 
+/* Kept so the 180-degree rotation can flip the touch mapping at runtime.
+ * NULL when no GT911 was found. */
+static esp_lcd_touch_handle_t s_tp;
+
 esp_lcd_panel_handle_t display_hw_get_panel(void)
 {
     return s_panel;
+}
+
+/* 180-degree rotation, done in software in the flush path.
+ *
+ * NOT via esp_lcd_panel_mirror(): the EK79007 ignores MADCTL once DPI video is
+ * streaming, which is always the case by the time anything can call it (the
+ * boot-time mirror_x/mirror_y from lvgl_port is sent after video start too,
+ * which is why the framebuffer has always matched the screen). And NOT via
+ * lvgl_port's sw_rotate: that needs a second draw-buffer-sized rotation buffer
+ * in internal DMA RAM (~150 KB, sized with the 3-byte lv_color_t).
+ *
+ * Instead: with LV_DRAW_BUF_STRIDE_ALIGN=1 a flushed strip is a contiguous
+ * w*h run of RGB565 pixels, and rotating any contiguous rectangle by 180
+ * degrees is just reversing its pixel order — done in place in LVGL's own
+ * draw buffer (LVGL re-renders it from scratch for the next strip), with the
+ * strip's destination mirrored about the screen centre. Then the port's
+ * original flush callback does the DMA2D copy as before.
+ *
+ * Touch gets the matching flip through the flags esp_lcd_touch_get_coordinates()
+ * applies to every contact. The framebuffer now holds the rotated image, so
+ * screenshots un-rotate it (display_hw_get_rotate_180()). */
+static lv_display_t          *s_disp;
+static lv_display_flush_cb_t  s_port_flush;
+static volatile bool          s_rot180;
+
+static void rot180_flush_cb(lv_display_t *disp, const lv_area_t *area, uint8_t *px_map)
+{
+    if (!s_rot180) {
+        s_port_flush(disp, area, px_map);
+        return;
+    }
+    uint16_t *lo = (uint16_t *)px_map;
+    uint16_t *hi = lo + lv_area_get_size(area) - 1;
+    while (lo < hi) {
+        uint16_t t = *lo;
+        *lo++ = *hi;
+        *hi-- = t;
+    }
+    const int32_t hres = lv_display_get_horizontal_resolution(disp);
+    const int32_t vres = lv_display_get_vertical_resolution(disp);
+    const lv_area_t rot = {
+        .x1 = hres - 1 - area->x2, .x2 = hres - 1 - area->x1,
+        .y1 = vres - 1 - area->y2, .y2 = vres - 1 - area->y1,
+    };
+    s_port_flush(disp, &rot, px_map);
+}
+
+esp_err_t display_hw_set_rotate_180(bool on)
+{
+    ESP_RETURN_ON_FALSE(s_disp != NULL && s_port_flush != NULL, ESP_ERR_INVALID_STATE,
+                        TAG, "display not initialised");
+    s_rot180 = on;
+    if (s_tp) {
+        /* Normal orientation needs both mirrors (the GT911 reports inverted
+         * coordinates on this board); rotated needs neither. */
+        esp_lcd_touch_set_mirror_x(s_tp, !on);
+        esp_lcd_touch_set_mirror_y(s_tp, !on);
+    }
+    /* Every pixel moves: repaint everything, the overlay layers included. */
+    lv_obj_invalidate(lv_display_get_screen_active(s_disp));
+    lv_obj_invalidate(lv_display_get_layer_top(s_disp));
+    lv_obj_invalidate(lv_display_get_layer_sys(s_disp));
+    ESP_LOGI(TAG, "display rotation: %s", on ? "180" : "0");
+    return ESP_OK;
+}
+
+bool display_hw_get_rotate_180(void)
+{
+    return s_rot180;
 }
 
 static esp_ldo_channel_handle_t s_phy_pwr_chan = NULL;
@@ -226,6 +300,13 @@ esp_err_t display_hw_init(lv_display_t **disp_out)
     ESP_RETURN_ON_ERROR(esp_lcd_dpi_panel_register_event_callbacks(panel, &dpi_cbs, disp),
                         TAG, "re-register IRAM flush cb failed");
 
+    /* Step 7c: interpose the 180-degree rotation on the port's flush callback
+     * (pass-through while not rotated). */
+    s_disp       = disp;
+    s_port_flush = disp->flush_cb;
+    ESP_RETURN_ON_FALSE(s_port_flush != NULL, ESP_FAIL, TAG, "port flush cb missing");
+    lv_display_set_flush_cb(disp, rot180_flush_cb);
+
     /* Step 8: Backlight ON at 100% via LEDC PWM (duty is 0 after init);
      * main.c applies the persisted brightness right after display init.
      *
@@ -271,6 +352,7 @@ esp_err_t display_hw_init(lv_display_t **disp_out)
         }
 
         if (tp) {
+            s_tp = tp;
             /* Multi-touch indev (touch_gesture.c) instead of
              * lvgl_port_add_touch(): the port's read callback only reports
              * one contact, so pinch gestures never fire. */

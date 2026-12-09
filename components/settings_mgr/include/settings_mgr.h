@@ -94,6 +94,9 @@ typedef struct {
     bool           touch_click_enabled; /* play a click sound on touch-down  */
     int            touch_click_style;   /* settings_touch_click_style_t      */
     int            touch_click_volume;  /* speaker/DAC volume, 0-100         */
+    /* Panel + touch rotated 180 degrees (upside-down mounting). A mounting
+     * property, so preset loads deliberately do not apply it. */
+    bool           display_rotate_180;
 } settings_t;
 
 /* Everything this project writes lives under one root, so the web file

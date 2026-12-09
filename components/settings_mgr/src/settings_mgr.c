@@ -182,6 +182,7 @@ static char *_settings_to_json(const settings_t *cfg)
     cJSON_AddBoolToObject  (root, "touch_click_enabled",        cfg->touch_click_enabled);
     cJSON_AddNumberToObject(root, "touch_click_style",          cfg->touch_click_style);
     cJSON_AddNumberToObject(root, "touch_click_volume",         cfg->touch_click_volume);
+    cJSON_AddBoolToObject  (root, "display_rotate_180",         cfg->display_rotate_180);
 
     char *str = cJSON_Print(root);
     cJSON_Delete(root);
@@ -239,6 +240,7 @@ static bool _json_to_settings(const char *json_str, settings_t *out)
     GET_BOOL("touch_click_enabled",      touch_click_enabled);
     GET_INT ("touch_click_style",        touch_click_style);
     GET_INT ("touch_click_volume",       touch_click_volume);
+    GET_BOOL("display_rotate_180",       display_rotate_180);
 
 #undef GET_INT
 #undef GET_FLT
@@ -437,6 +439,7 @@ void settings_mgr_sanitize(settings_t *s)
     if ((unsigned)s->touch_click_style >= SETTINGS_TOUCH_CLICK_COUNT)
         s->touch_click_style = SETTINGS_TOUCH_CLICK_CLASSIC;
     s->touch_click_volume = _clampi(s->touch_click_volume, 0, 100, 70);
+    s->display_rotate_180 = !!s->display_rotate_180;
 }
 
 static void _set_defaults(settings_t *out)
@@ -465,6 +468,7 @@ static void _set_defaults(settings_t *out)
     out->touch_click_enabled      = true;    /* discoverable by default */
     out->touch_click_style        = SETTINGS_TOUCH_CLICK_CLASSIC;
     out->touch_click_volume       = 70;      /* matches Kconfig hardware default */
+    out->display_rotate_180       = false;
 }
 
 esp_err_t settings_mgr_load(settings_t *out)

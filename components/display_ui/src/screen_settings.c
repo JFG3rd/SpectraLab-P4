@@ -88,6 +88,7 @@ static lv_obj_t *s_slider_touch_click_vol;    /* click sound volume slider */
 static lv_obj_t *s_lbl_touch_click_vol_val;
 static lv_obj_t *s_slider_brightness;
 static lv_obj_t *s_lbl_brightness_val;
+static lv_obj_t *s_sw_rotate;            /* rotate panel + touch 180 degrees */
 static lv_obj_t *s_dd_a_weight;
 static lv_obj_t *s_dd_profile;
 static lv_obj_t *s_dd_timezone;
@@ -215,6 +216,14 @@ static uint16_t bar_decay_rate_to_index(float rate)
     if (rate <= 4.5f)  return 2;
     if (rate <= 9.0f)  return 3;
     return 4;
+}
+
+/* Applied immediately like brightness, not on Back: it is a hardware toggle,
+ * and the user needs to see the result to know which way is up. */
+static void rotate_switch_cb(lv_event_t *e)
+{
+    lv_obj_t *sw = lv_event_get_target(e);
+    display_ui_set_rotate_180(lv_obj_has_state(sw, LV_STATE_CHECKED));
 }
 
 static void brightness_slider_cb(lv_event_t *e)
@@ -999,6 +1008,9 @@ esp_err_t screen_settings_create(settings_changed_cb_t cb, void *ctx,
     lv_obj_add_event_cb(s_slider_brightness, brightness_slider_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(s_slider_brightness, brightness_slider_cb, LV_EVENT_RELEASED, NULL);
 
+    s_sw_rotate = row_switch(col2, "Rotate 180:");   /* ASCII only: see CHANGELOG 1.3.2 tofu */
+    lv_obj_add_event_cb(s_sw_rotate, rotate_switch_cb, LV_EVENT_VALUE_CHANGED, NULL);
+
     make_group_header(col2, "AUTO GAIN (AGC)");
     s_dd_agc_enable = row_dropdown(col2, "Auto Gain:",  agc_enable_opts);
     s_dd_agc_target = row_dropdown(col2, "AGC Target:", agc_target_opts);
@@ -1016,10 +1028,6 @@ esp_err_t screen_settings_create(settings_changed_cb_t cb, void *ctx,
     lv_label_set_text(s_lbl_touch_click_vol_val, "70%");
     lv_obj_add_event_cb(s_slider_touch_click_vol, touch_click_vol_slider_cb, LV_EVENT_VALUE_CHANGED, NULL);
     lv_obj_add_event_cb(s_slider_touch_click_vol, touch_click_vol_slider_cb, LV_EVENT_RELEASED, NULL);
-
-    make_group_header(col2, "STARTUP");
-    s_dd_splash = row_dropdown(col2, "Splash Screen:", splash_opts);
-    make_note(col2, "Applies on the next restart.", &lv_font_montserrat_12);
 
     /* ══ COLUMN 3 — storage, calibration files, the network ═════ */
 
@@ -1065,6 +1073,12 @@ esp_err_t screen_settings_create(settings_changed_cb_t cb, void *ctx,
     s_dd_timezone = row_dropdown_wide(col3, "Timezone:", "UTC");
     timezone_fill_options();
     lv_dropdown_set_selected(s_dd_timezone, timezone_tz_to_index(SETTINGS_TZ_DEFAULT));
+
+    /* STARTUP lives here, not in column 2: Rotate 180 took the last row column
+     * 2 had room for under 600 px, and this column has space to spare. */
+    make_group_header(col3, "STARTUP");
+    s_dd_splash = row_dropdown(col3, "Splash Screen:", splash_opts);
+    make_note(col3, "Applies on the next restart.", &lv_font_montserrat_12);
 
     /* Back applies all pending changes. It sits in the top-right button row
      * rather than at the bottom of a column, so it is in the same place on
@@ -1126,6 +1140,7 @@ void screen_settings_collect(settings_t *out)
     out->touch_click_enabled     = lv_obj_has_state(s_sw_touch_click, LV_STATE_CHECKED);
     out->touch_click_style       = (int)lv_dropdown_get_selected(s_dd_touch_click_style);
     out->touch_click_volume      = (int)lv_slider_get_value(s_slider_touch_click_vol);
+    out->display_rotate_180      = display_ui_get_rotate_180();
 }
 
 /* Update every widget + s_cur_cfg from cfg WITHOUT firing the changed
@@ -1271,6 +1286,15 @@ void screen_settings_sync_brightness(int percent)
         snprintf(b, sizeof(b), "%d%%", percent);
         lv_label_set_text(s_lbl_brightness_val, b);
     }
+}
+
+/* Deliberately not part of screen_settings_sync_from(): a preset load must
+ * not flip the screen. */
+void screen_settings_sync_rotate_180(bool on)
+{
+    if (!s_sw_rotate) return;
+    if (on) lv_obj_add_state(s_sw_rotate, LV_STATE_CHECKED);
+    else    lv_obj_remove_state(s_sw_rotate, LV_STATE_CHECKED);
 }
 
 void screen_settings_sync_color_scheme(int scheme)

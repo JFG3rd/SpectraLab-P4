@@ -12,7 +12,13 @@ esp_err_t display_hw_init(lv_display_t **disp_out);
  * directly: LVGL renders into a 50-line partial draw buffer (direct_mode and
  * full_refresh are both off), so it never holds a full-screen image to copy.
  *
- * Note the panel is configured with mirror_x + mirror_y, applied in hardware
- * rather than in software — what is on screen is a 180-degree rotation of the
- * framebuffer contents, and any consumer must undo that itself. */
+ * Unrotated, the framebuffer matches what is on screen (CLAUDE.md gotcha 21).
+ * With display_hw_get_rotate_180() true it holds the image rotated 180 degrees
+ * — the rotation is applied in software on the way into the framebuffer — so
+ * a consumer must un-rotate it. */
 esp_lcd_panel_handle_t display_hw_get_panel(void);
+
+/* Rotate the whole display (and touch mapping) by 180 degrees, or back.
+ * Call with the LVGL lock held. Safe at runtime; triggers a full repaint. */
+esp_err_t display_hw_set_rotate_180(bool on);
+bool      display_hw_get_rotate_180(void);

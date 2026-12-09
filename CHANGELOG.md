@@ -1,5 +1,20 @@
 ## [Unreleased]
 
+### Added
+- 180° display rotation for upside-down mounting: `Rotate 180` under DISPLAY
+  on the Settings screen and *Rotate screen 180°* on the browser Settings page
+  (`display_rotate_180` in `/api/config` and `settings.json`). Each flushed
+  strip is reversed in place and written to the mirrored position, with the
+  matching GT911 touch flip; a panel MADCTL mirror was tried first and the
+  EK79007 ignores it while video is streaming. No extra RAM. Screenshots are
+  un-rotated so they stay upright. Applied before the splash at boot;
+  deliberately not changed by preset loads.
+
+### Changed
+- The STARTUP group moved from the middle to the right-hand Settings column;
+  the middle column had no room left under 600 px for the new switch.
+- Adding `display_rotate_180` grows `settings_t`, so the NVS backup blob
+  resets once on first boot; SD `settings.json` values are kept.
 
 ## [1.3.2] - 2026-08-10
 

@@ -36,6 +36,9 @@ void      screen_settings_set_status(const char *msg);
 /* Sync the brightness slider widget to a value set elsewhere (boot restore). */
 void      screen_settings_sync_brightness(int percent);
 
+/* Sync the Rotate 180 switch to the live rotation state. */
+void      screen_settings_sync_rotate_180(bool on);
+
 /* Sync the display-mode dropdown to a mode selected elsewhere — currently the
  * panel-button mode key. Without this the dropdown keeps showing whatever was
  * picked the last time the Settings screen was used. */

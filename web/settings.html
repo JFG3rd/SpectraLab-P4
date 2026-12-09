@@ -73,6 +73,8 @@ var FIELDS = [
   { g:"Display", k:"db_range",      l:"Display range", t:"sel",
     o:[[120,"120 dB"],[100,"100 dB"],[80,"80 dB"],[60,"60 dB"]] },
   { g:"Display", k:"screen_brightness", l:"Brightness (%)", t:"num", min:10, max:100, step:1 },
+  { g:"Display", k:"display_rotate_180", l:"Rotate screen 180°", t:"bool",
+    hint:"For upside-down mounting. Touch input follows. Presets do not change it." },
   { g:"Display", k:"bar_decay_db_per_frame",  l:"Bar decay (dB/frame)",  t:"num", min:0,    max:20, step:0.1 },
   { g:"Display", k:"peak_decay_db_per_frame", l:"Peak decay (dB/frame)", t:"num", min:0.05, max:5,  step:0.05 },
 

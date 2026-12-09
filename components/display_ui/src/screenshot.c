@@ -17,7 +17,9 @@
  *      needs NO rotation. That mirroring is applied by the ek79007 driver as a
  *      MADCTL command to the panel IC, which corrects the panel's own physical
  *      scan-out direction — the framebuffer already holds the image the way it
- *      appears on screen. Only the RGB565 -> RGB888 conversion is needed.
+ *      appears on screen. Only the RGB565 -> RGB888 conversion is needed —
+ *      except when the user's Rotate 180 setting is on: that rotation is done
+ *      in software on the way into the framebuffer, so it is undone here.
  *
  * PNG is produced with the miniz deflate encoder resident in the ESP32-P4 ROM
  * (tdefl_*, see esp32p4.rom.ld), so real compression costs no flash and pulls
@@ -142,7 +144,7 @@ static mz_bool png_put_buf(const void *buf, int len, void *user)
 
 /* ── the encode ───────────────────────────────────────────────── */
 
-static esp_err_t write_png(const char *path, const uint16_t *fb)
+static esp_err_t write_png(const char *path, const uint16_t *fb, bool rotated)
 {
     esp_err_t          ret  = ESP_FAIL;
     tdefl_compressor  *comp = NULL;
@@ -185,21 +187,21 @@ static esp_err_t write_png(const char *path, const uint16_t *fb)
     if (tdefl_init(comp, png_put_buf, &ctx, TDEFL_WRITE_ZLIB_HEADER | 128) != TDEFL_STATUS_OKAY)
         goto done;
 
-    /* Straight scan order — no rotation.
+    /* Straight scan order unless the user rotated the display.
      *
-     * The panel is configured mirror_x + mirror_y, which looks like it should
-     * mean the framebuffer is a 180-degree rotation of what is on screen. It
-     * does not: esp_lcd_panel_mirror() on this DPI panel is implemented by the
-     * ek79007 vendor driver sending MADCTL to the panel IC, so the panel
-     * corrects its own physical scan-out orientation and the framebuffer holds
-     * the image exactly as displayed. Reversing here produced upside-down
-     * captures — it introduced the rotation it was meant to undo. */
+     * The panel's mirror_x + mirror_y look like they should make the
+     * framebuffer a 180-degree rotation of what is on screen. They do not:
+     * the framebuffer holds the image exactly as displayed, and reversing it
+     * unconditionally produced upside-down captures (CLAUDE.md gotcha 21).
+     * The optional Rotate 180 setting is different — it is applied in software
+     * on the way INTO the framebuffer (display_init.c), so a capture taken
+     * while it is on reads rows and pixels backwards to come out upright. */
     for (int y = 0; y < SHOT_H; y++) {
-        const uint16_t *src = fb + (size_t)y * SHOT_W;
+        const uint16_t *src = fb + (size_t)(rotated ? SHOT_H - 1 - y : y) * SHOT_W;
         uint8_t        *d   = row;
         *d++ = 0;   /* filter type: None */
         for (int x = 0; x < SHOT_W; x++) {
-            uint16_t p = src[x];
+            uint16_t p = src[rotated ? SHOT_W - 1 - x : x];
             /* Expand by replicating high bits so full-scale stays full-scale
              * (0x1F -> 0xFF), rather than left-shifting into a dim ceiling. */
             uint8_t r = (uint8_t)((p >> 11) & 0x1F);
@@ -237,6 +239,7 @@ done:
 
 typedef struct {
     uint16_t *fb;
+    bool      rotated;   /* display_hw_get_rotate_180() at snapshot time */
     char      path[SETTINGS_PATH_MAX];
 } shot_job_t;
 
@@ -297,7 +300,7 @@ static void shot_task(void *arg)
 {
     shot_job_t *job = (shot_job_t *)arg;
 
-    esp_err_t err = write_png(job->path, job->fb);
+    esp_err_t err = write_png(job->path, job->fb, job->rotated);
     if (err == ESP_OK) {
         struct stat st;
         long sz = (stat(job->path, &st) == 0) ? (long)st.st_size : -1;
@@ -354,6 +357,7 @@ esp_err_t screenshot_capture(display_mode_t mode, color_scheme_t scheme,
      * The lock is recursive, so this is also safe from an LVGL callback. */
     display_ui_lock();
     memcpy(job->fb, fb, SHOT_FB_BYTES);
+    job->rotated = display_hw_get_rotate_180();
     display_ui_unlock();
 
     s_busy = true;

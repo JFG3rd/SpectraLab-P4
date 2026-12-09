@@ -340,3 +340,24 @@ See instructions.md (user guide) and README.md before editing docs.
     interpreter here, so the script drives ImageMagick and packs the pixels
     itself. Re-run it after changing the artwork; it is not wired into the
     build. The array is ~506 KB of `.rodata`, memory-mapped from flash.
+
+26. **180° rotation is done in the flush path, because the panel ignores
+    MADCTL.** Sending `esp_lcd_panel_mirror()` at runtime visibly does nothing:
+    the EK79007 does not act on MADCTL once DPI video is streaming, and every
+    mirror call here — including lvgl_port's boot-time mirror_x/mirror_y — is
+    sent after video start. (That, not the panel "correcting its scan-out",
+    is the likelier reason gotcha 21's framebuffer needs no rotation.)
+    `display_init.c` instead wraps the port's flush callback: with
+    `LV_DRAW_BUF_STRIDE_ALIGN=1` a strip is a contiguous w×h run, so a 180°
+    rotation is reversing its pixels in place plus mirroring its destination.
+    That avoids lvgl_port's `sw_rotate`, which would allocate a second
+    ~150 KB rotation buffer in internal DMA RAM. Touch gets the matching
+    GT911 mirror flip (normal = both mirrors, rotated = neither). While
+    rotated the framebuffer holds the rotated image, so `screenshot.c`
+    un-rotates using `display_hw_get_rotate_180()` captured with the
+    snapshot. Applied in `display_ui_init()` before the splash.
+    `display_rotate_180` is a **mounting** property: `screen_settings_sync_from()`
+    / `apply_loaded()` (the preset-load path) deliberately ignore it, and only
+    the switch and `display_ui_apply_settings()` (REST) change it. The Settings
+    screen's middle column is full at 600 px; check the column heights before
+    adding rows to it.

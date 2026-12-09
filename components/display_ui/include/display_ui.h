@@ -83,6 +83,12 @@ void      display_ui_set_touch_click_enabled(bool enabled);
 void      display_ui_set_touch_click_style(int style);
 void      display_ui_set_touch_click_volume(int volume);
 
+/* Rotate panel + touch 180 degrees (upside-down mounting). Applies at once and
+ * persists. Call with display_ui_lock() held from non-LVGL tasks. Preset loads
+ * do not change it; the REST config path does. */
+void      display_ui_set_rotate_180(bool on);
+bool      display_ui_get_rotate_180(void);
+
 /* Mic calibration state tracking (persistence + DSP enable). The file
  * itself is loaded via dsp_engine_load_calibration by the caller. */
 void      display_ui_set_cal_enabled(bool enabled);

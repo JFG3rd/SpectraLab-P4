@@ -69,6 +69,7 @@ static int          s_last_agc_speed   = AGC_SPEED_SLOW;
 static bool         s_last_touch_click_enabled = true;
 static int          s_last_touch_click_style   = SETTINGS_TOUCH_CLICK_CLASSIC;
 static int          s_last_touch_click_volume  = 70;
+static bool         s_last_rotate_180          = false;
 
 /* Posted by the panel buttons (their own timer task), consumed in LVGL context
  * by spectrum_timer_cb. See display_ui_panel_next_display_mode(). */
@@ -149,7 +150,8 @@ static void save_current_settings(void)
                      .splash_seconds          = s_last_splash_s,
                      .touch_click_enabled     = s_last_touch_click_enabled,
                      .touch_click_style       = s_last_touch_click_style,
-                     .touch_click_volume      = s_last_touch_click_volume };
+                     .touch_click_volume      = s_last_touch_click_volume,
+                     .display_rotate_180      = s_last_rotate_180 };
     strlcpy(s.cal_file, s_last_cal_file, sizeof(s.cal_file));
     strlcpy(s.active_profile, s_last_profile, sizeof(s.active_profile));
     strlcpy(s.timezone, s_last_timezone, sizeof(s.timezone));
@@ -296,7 +298,24 @@ void display_ui_apply_settings(const settings_t *cfg)
 {
     if (!cfg) return;
     s_last_usb_policy = cfg->usb_stereo_policy;
+    /* Rotation is a mounting property, so screen_settings_apply_loaded() (also
+     * the preset-load path) leaves it alone; this REST path applies it here. */
+    display_ui_set_rotate_180(cfg->display_rotate_180);
     screen_settings_apply_loaded(cfg);   /* syncs widgets, restores cal, fires apply + auto-save */
+}
+
+void display_ui_set_rotate_180(bool on)
+{
+    if (on == s_last_rotate_180) return;   /* nothing to flip or persist */
+    if (display_hw_set_rotate_180(on) != ESP_OK) return;
+    s_last_rotate_180 = on;
+    screen_settings_sync_rotate_180(on);
+    save_current_settings();
+}
+
+bool display_ui_get_rotate_180(void)
+{
+    return s_last_rotate_180;
 }
 
 void display_ui_set_db_range(int range_db)
@@ -672,6 +691,7 @@ void display_ui_preconfigure(const settings_t *cfg)
     screen_splash_set_seconds(cfg->splash_seconds);
     s_last_splash_s = cfg->splash_seconds;
     s_last_scheme   = cfg->color_scheme;
+    s_last_rotate_180 = cfg->display_rotate_180;   /* applied in display_ui_init */
 
     /* Styles first, then the palette: ui_theme_apply() is a no-op on the
      * styles until they exist. Both run before any screen is built, so every
@@ -709,6 +729,8 @@ esp_err_t display_ui_init(void)
 
     /* Create screens — must hold LVGL lock */
     bsp_display_lock(0);
+    /* Before the splash: a rotated install must never flash upside-down. */
+    if (s_last_rotate_180) display_hw_set_rotate_180(true);
     /* Before the first screen exists: the theme hook only reaches objects
      * created after it is installed. */
     ui_theme_attach_display();
@@ -719,6 +741,7 @@ esp_err_t display_ui_init(void)
                                                on_usb_policy_changed, NULL,
                                                on_agc_changed, NULL),
                         TAG, "settings screen create failed");
+    screen_settings_sync_rotate_180(s_last_rotate_180);
     screen_splash_show();   /* fades into the spectrum screen after ~2.5 s */
     screen_spectrum_set_dsp_info(&s_last_dsp_cfg, s_last_gain_db);
 

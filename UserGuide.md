@@ -52,6 +52,7 @@ The most important functional additions are:
 29. **The Settings screen is three columns and fits on one screen.** Three groups — SPL Calibration, Settings Profile and Auto Gain — used to sit below the fold where they were easy to miss entirely.
 30. `Back` is now in the top-right button row on every screen, next to the screenshot button, and the screens opened from Settings also have a `Home` button that returns straight to the analyzer.
 31. **The browser can now configure the analyzer.** A new Settings page exposes every measurement, display, auto-gain and startup setting, and all five pages share a navigation bar. See section 17.
+32. **The display can be rotated 180°** for upside-down mounting — `Rotate 180` under DISPLAY on the Settings screen, or *Rotate screen 180°* in the browser. Touch follows the picture, it applies instantly, and it survives restarts and preset loads. The STARTUP group (splash duration) moved to the bottom of the right-hand column to make room. See section 17.
 
 If you only remember one thing: the analyzer now preserves more of its real
 runtime state, and the display is much more interactive.
@@ -896,13 +897,19 @@ a change made here is applied to the running analyzer and written to the SD
 card immediately. `Reload` re-reads the device if you want to discard what you
 have typed.
 
-Two settings behave differently from the rest:
+Three settings behave differently from the rest:
 
 - **Splash screen** takes effect on the next restart, because the splash is
   long gone by the time you can change it. `Off` skips it entirely.
 - **Timezone** changes what is written into file timestamps, not merely how
   dates are displayed — FAT stores local time. Existing files keep the date
   they were written with.
+- **Rotate screen 180°** turns the picture and the touch input upside down
+  together, for an enclosure that mounts the board inverted. It is a property
+  of how the board is installed, not of a measurement setup, so **loading a
+  preset never changes it** — only this switch, or `Rotate 180` under DISPLAY
+  on the device's Settings screen, does. Screenshots are saved upright either
+  way.
 
 ### The clock
 
