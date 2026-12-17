@@ -2,13 +2,14 @@
 ### Professional real-time audio spectrum analyzer for the ESP32-P4 Function EV Board
 
 <p align="center">
-  <img src="Docu/images/SpectraLab-P4-splash.png" width="680"
+  <img src="Docu/images/SpectraLab-P4-splash.png" width="200"
        alt="SpectraLab-P4 — Precision Audio Spectrum Analyser">
 </p>
 
-![SpectraLab-P4 analyzer grid](Docu/images/Animated%20SpectraLab%20Analyzer%20Grid.gif)
-![SpectraLab-P4](Docu/images/hero-hospital-workbench-1600.jpg)
-![Waterfall Display Preview](Docu/images/Screenshots/hero-waterfall.jpg)
+<p align="center">
+  <img src="Docu/images/Animated%20SpectraLab%20Analyzer%20Grid.gif" width="600"
+       alt="SpectraLab-P4 analyzer grid">
+</p>
 
 > **SpectraLab-P4 — a professional real-time audio measurement instrument for the ESP32-P4 Function EV Board.**
 
