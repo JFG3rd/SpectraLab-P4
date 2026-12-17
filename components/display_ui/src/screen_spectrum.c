@@ -369,7 +369,7 @@ static void nearest_note(float hz, char *out, size_t len)
     int octave = midi / 12 - 1;
 
     /* "ct" spelled out, not the ¢ sign: Montserrat has no glyph for it and it
-     * would render as a tofu box (CLAUDE.md gotcha 8). */
+     * would render as a tofu box. */
     snprintf(out, len, "%s%d %+.0fct", names[idx], octave, (double)cents);
 }
 

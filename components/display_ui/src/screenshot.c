@@ -192,7 +192,7 @@ static esp_err_t write_png(const char *path, const uint16_t *fb, bool rotated)
      * The panel's mirror_x + mirror_y look like they should make the
      * framebuffer a 180-degree rotation of what is on screen. They do not:
      * the framebuffer holds the image exactly as displayed, and reversing it
-     * unconditionally produced upside-down captures (CLAUDE.md gotcha 21).
+     * unconditionally produced upside-down captures.
      * The optional Rotate 180 setting is different — it is applied in software
      * on the way INTO the framebuffer (display_init.c), so a capture taken
      * while it is on reads rows and pixels backwards to come out upright. */

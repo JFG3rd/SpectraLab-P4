@@ -27,7 +27,7 @@ static const char *TAG = "qr_scan";
  * i2c_master bus, so esp_video attaches the sensor to it as one more device
  * (init_sccb = false) instead of creating a second controller on the same
  * pads — which, under BSP 3's legacy driver, detached touch and audio for the
- * whole scan and needed a pad "reclaim" afterwards (old CLAUDE.md gotcha 13).
+ * whole scan and needed a pad "reclaim" afterwards.
  * esp_video never deletes a bus it did not create, so teardown leaves the
  * board bus intact. */
 #define QR_SCAN_I2C_FREQ_HZ       100000

@@ -102,7 +102,7 @@ CONFIG_CAMERA_SC2336=y
 CONFIG_CAMERA_OV5647=y
 
 # NOTE: do NOT disable CONFIG_ESP_IPA_AWB_ALGORITHM to work around the rev-3
-# AWB bug (see CLAUDE.md). The generated IPA config lists esp_ipa_awb as a
+# AWB bug (fixed in esp_video >= 2.2.0 instead). The generated IPA config lists esp_ipa_awb as a
 # required algorithm because the sensor JSON has an "awb" block, so turning the
 # algorithm off makes esp_ipa_pipeline_create() fail outright with
 # "failed to detect IPA index=1 name=esp_ipa_awb" — the camera then does not
