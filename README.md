@@ -373,6 +373,7 @@ in [`3D-Models/`](3D-Models/), ready to print or modify.
 | File | Contents |
 |------|----------|
 | `JFGSpectrumCase.step` | Editable CAD model of the case |
+| `JFGSpectrumCase.3mf` | Print-ready case |
 | `SpectraLab-p4 Labels.3mf` | Label inlays |
 | `Alphabetv3.3mf` | Letter set for the labels |
 
