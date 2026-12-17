@@ -26,3 +26,7 @@ build.p4x/
 # The real fix is to stop syncing this folder; this is the seatbelt.
 * [0-9].*
 * [0-9]
+
+# Claude Code project notes — kept local, not published
+claude.md
+CLAUDE.md
