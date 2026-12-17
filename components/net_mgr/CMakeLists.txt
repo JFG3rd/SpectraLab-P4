@@ -2,6 +2,7 @@ idf_component_register(
     SRCS
         "src/net_mgr.c"
         "src/captive_dns.c"
+        "src/cp_ota.c"
     INCLUDE_DIRS
         "include"
     REQUIRES
@@ -15,4 +16,6 @@ idf_component_register(
         esp_timer
         mdns
         esp_hosted
+        bootloader_support
+        settings_mgr
 )

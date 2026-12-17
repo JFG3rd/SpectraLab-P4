@@ -51,6 +51,11 @@ as the main component automatically, ESP-IDF looks for `main/`.
   The pioarduino builder sorts the app's flags (splitting the two tokens)
   and merges them into the global env (reaching the bootloader, where the
   header `#error`s). Re-check on every platform/esp_hosted bump.
+- **C6 co-processor firmware must track the host's esp_hosted version.**
+  After an esp_hosted bump: `tools/build_c6_firmware.sh`, copy
+  `build/c6-firmware/c6-firmware.bin` to the SD card as
+  `/spectrum/c6-firmware.bin`, boot — `net_mgr/src/cp_ota.c` OTAs it over SDIO
+  and renames the file. Details and the ESP-Prog fallback: `C6Update.md` §10.
 - `tools/check_chip_rev.py` probes the connected chip before every upload
   and aborts on env/silicon mismatch — flashing the wrong image leaves a
   board unbootable until reflashed. Don't remove it from platformio.ini.

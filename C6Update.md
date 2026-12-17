@@ -293,6 +293,29 @@ The code-side mitigations from §3 (backoff, 12-attempt retry budget, sticky
 STA-forever) are still in place and still a good idea — they're now a safety
 net rather than a load-bearing workaround.
 
+## 10. Routine updates: SD-card OTA (esp_hosted 3.x and later)
+
+Since the July serial flash the C6 has dual OTA slots, so later updates need no
+adapter. The P4 app pushes a staged image over the existing SDIO link
+(`components/net_mgr/src/cp_ota.c`, run from `net_mgr_init()` between
+`esp_hosted_init()` and `esp_wifi_init()`).
+
+1. Build the C6 image at the host's esp_hosted version (read from
+   `dependencies.lock`): `tools/build_c6_firmware.sh` →
+   `build/c6-firmware/c6-firmware.bin`. Source is esp_hosted's
+   `examples/wifi/sta/cp` at default settings (SDIO, SW_AGGR mode — the 3.x
+   host negotiates the mode at runtime).
+2. Copy it to the SD card as `/spectrum/c6-firmware.bin`, insert, boot.
+3. The P4 checks the image (ESP app magic, chip id = ESP32-C6, size), skips it if
+   the C6 already reports the host's version, otherwise streams it
+   (begin → write 1400 B chunks → end → activate), waits 2 s and restarts. The
+   file is renamed `.done` or `.failed`, so it never re-runs on every boot.
+4. Verify: boot log shows `esp-hosted fw versions: host=X coprocessor=X` and no
+   "major version mismatch".
+
+A failed transfer leaves the C6 on its old slot. If a new image boots but cannot
+talk to the host, fall back to Method B (ESP-Prog on `PROG_C6`, §8).
+
 ---
 
 ## 9. References

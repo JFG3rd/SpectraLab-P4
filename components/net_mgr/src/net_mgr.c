@@ -24,6 +24,7 @@
 #include "nvs.h"
 #include "mdns.h"
 #include "esp_hosted.h"
+#include "cp_ota.h"
 #include "net_mgr.h"
 #include "captive_dns.h"
 
@@ -920,6 +921,9 @@ esp_err_t net_mgr_init(void)
         ESP_LOGW(TAG, "esp_hosted_init failed (%d) — is the C6 slave firmware present?", hres);
         return ESP_FAIL;
     }
+    /* One-shot C6 firmware update if an image is staged on the SD card.
+     * Must run before esp_wifi_init(): nothing else may use the RPC link. */
+    cp_ota_check_and_run();
 
     s_sta_netif = esp_netif_create_default_wifi_sta();
     esp_netif_create_default_wifi_ap();
