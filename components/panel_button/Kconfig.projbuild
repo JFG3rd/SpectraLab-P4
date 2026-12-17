@@ -27,9 +27,9 @@ menu "Panel Button (Grove-Mech Keycap)"
             wire two switches in parallel: the firmware would see one signal
             and could not tell which cap was pressed, and paralleled SK6805
             data lines make both LEDs show the same colour. See
-            hardware-setup.md.
+            HARDWARE.md.
 
-    comment "Key 1 — abort a QR scan (click) / restart (hold)"
+    comment "Key 1 — cycle the colour theme, or abort a QR scan (click) / restart (hold)"
         depends on PANEL_BUTTON_ENABLE
 
     config PANEL_BUTTON_GPIO
@@ -85,12 +85,15 @@ menu "Panel Button (Grove-Mech Keycap)"
         int "Key 2 RGB LED data GPIO (SIG2)"
         depends on PANEL_BUTTON_ENABLE && PANEL_BUTTON_COUNT > 1
         range -1 54
-        default 6
+        default 5
         help
             Second keycap's SIG2. Set to -1 to run the key without its LED.
 
-            GPIO 6 is J1 pin 15; its only alternate function is SPI2_HOLD,
-            which this project does not use.
+            GPIO 5 is J1 pin 16. It is one of the pad-JTAG pins, which stay
+            free because this project debugs over USB Serial/JTAG. GPIO 6
+            (J1 pin 15) was the original choice, but it never drove the LED
+            on the v1.5.2 board even though swapping in a known-good keycap
+            and cable worked on the other pins.
 
     comment "Shared behaviour"
         depends on PANEL_BUTTON_ENABLE

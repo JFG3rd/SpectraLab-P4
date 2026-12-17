@@ -1260,7 +1260,7 @@ CONFIG_PANEL_BUTTON_ENABLE=y
 CONFIG_PANEL_BUTTON_COUNT=2
 
 #
-# Key 1 — abort a QR scan (click) / restart (hold)
+# Key 1 — cycle the colour theme, or abort a QR scan (click) / restart (hold)
 #
 # default:
 CONFIG_PANEL_BUTTON_GPIO=22
@@ -1273,7 +1273,7 @@ CONFIG_PANEL_BUTTON_LED_GPIO=21
 # default:
 CONFIG_PANEL_BUTTON2_GPIO=20
 # default:
-CONFIG_PANEL_BUTTON2_LED_GPIO=6
+CONFIG_PANEL_BUTTON2_LED_GPIO=5
 
 #
 # Shared behaviour

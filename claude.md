@@ -181,10 +181,11 @@ as the main component automatically, ESP-IDF looks for `main/`.
 15. **qr_scan task priority must stay below 4** (the LVGL port task).
     At 5 it starved the UI for the entire scan: both cores are already
     claimed at 20/22 by the I2S reader and DSP tasks.
-16. **GPIO 6/20/21/22 are claimed** by the optional panel keycaps
+16. **GPIO 5/20/21/22 are claimed** by the optional panel keycaps
     (`components/panel_button`, Kconfig-configurable): key 1 = 22/21
     (colour-theme cycle, QR abort while scanning, long-press restart),
-    key 2 = 20/6 (display-mode cycle). Each LED shows what its key selects;
+    key 2 = 20/5 (display-mode cycle; its LED moved off GPIO 6, which
+    never drove the LED on the v1.5.2 board, to GPIO 5 = J1 pin 16). Each LED shows what its key selects;
     the colour tables live in display_ui.c.
     Power the modules from 3V3 only — the switch ties its signal pin
     straight to VCC and P4 GPIOs are not 5 V tolerant. Each key needs its

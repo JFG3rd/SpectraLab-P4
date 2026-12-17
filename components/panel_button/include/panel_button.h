@@ -12,7 +12,7 @@
  *   Key 1 (PANEL_KEY_MODE)  — click cycles the spectrum display mode,
  *                             hold captures a screenshot to the SD card
  *
- * Wiring (see hardware-setup.md — power the modules from 3V3, NEVER 5V: the
+ * Wiring (see HARDWARE.md — power the modules from 3V3, NEVER 5V: the
  * switch connects SIG1 straight to VCC when pressed and P4 GPIOs are not 5 V
  * tolerant):
  *
@@ -21,7 +21,7 @@
  *   Key 0 SIG1  -> GPIO 22   (switch, active HIGH, pulled down on-module)
  *   Key 0 SIG2  -> GPIO 21   (SK6805 data, single-wire 800 kHz)
  *   Key 1 SIG1  -> GPIO 20
- *   Key 1 SIG2  -> GPIO 6
+ *   Key 1 SIG2  -> GPIO 5   (J1 pin 16; GPIO 6 did not drive the LED)
  *
  * Each key needs its OWN pins. Wiring two switches in parallel is electrically
  * harmless but useless — the firmware sees one signal and cannot tell which cap
