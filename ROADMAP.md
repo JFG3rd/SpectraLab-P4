@@ -87,7 +87,7 @@ The 1.x series focuses on polishing the current standalone instrument before add
       a second scan in the same session fails. The QR screen detects this up
       front and asks for a restart instead of opening a camera that cannot
       work. Re-test on each esp_video release and drop the workaround when
-      teardown behaves; see CLAUDE.md gotcha 20.
+      teardown behaves.
 - [ ] Touch input is suspended for the duration of a camera scan, because the
       camera's SCCB bus and the GT911 touch controller share GPIO 7/8. The
       optional front-panel keycaps exist to cover this gap.
@@ -111,7 +111,6 @@ The 1.x series focuses on polishing the current standalone instrument before add
 
 ### Phase 2 Platform Milestones
 
-Tracked in CLAUDE.md; recorded here so the plan is visible in one place.
 M0-M4 are complete (partitions, USB mic, mic calibration, Wi-Fi portal with web
 calibration upload, REST config API).
 

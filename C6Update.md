@@ -325,4 +325,4 @@ talk to the host, fall back to Method B (ESP-Prog on `PROG_C6`, §8).
 - OTA APIs: `managed_components/espressif__esp_hosted/host/api/include/esp_hosted_ota.h`
 - Slave firmware source + version: `managed_components/espressif__esp_hosted/slave/` (`main/esp_hosted_coprocessor_fw_ver.h`)
 - Troubleshooting: `managed_components/espressif__esp_hosted/docs/troubleshooting.md`
-- SDIO link pins (from boot log): CLK 18, CMD 19, D0 14, D1 15, D2 16, D3 17, C6 reset 54 (SDMMC slot 1 — the SD card is deliberately on slot 0; see `CLAUDE.md`).
+- SDIO link pins (from boot log): CLK 18, CMD 19, D0 14, D1 15, D2 16, D3 17, C6 reset 54 (SDMMC slot 1 — the SD card is deliberately on slot 0, because slot 1 carries this link).

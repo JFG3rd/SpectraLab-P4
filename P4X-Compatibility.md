@@ -28,8 +28,10 @@ There are two distinct compatibility goals, and they have very different cost:
 > rev v3.x), platform upgraded to pioarduino 55.03.39 (IDF v5.5.4), and
 > `tools/check_chip_rev.py` guards uploads against silicon mismatch.
 > One code change was required: the DSI PHY PLL reference clock default
-> differs per silicon family (`display_init.c`, CLAUDE.md gotcha #10).
-> The P4X env flashes via esptool, not OpenOCD (gotcha #11).
+> differs per silicon family (`display_init.c`): the
+> legacy default aborts inside the DSI driver on rev-3 silicon.
+> The P4X env flashes via esptool, not OpenOCD, whose rev-3 flash writes are
+> unreliable and cause checksum-failure boot loops.
 
 ## 2. Where the firmware is board-coupled
 

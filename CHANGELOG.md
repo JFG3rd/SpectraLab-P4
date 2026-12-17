@@ -24,7 +24,7 @@
 - The esp_ipa dummy-tuning strip matched only `libesp_ipa.a`; esp_ipa 2.5.0
   ships the dummy in `libesp_ipa_p4_less_v3_newlib.a` and friends, so the glob
   is now `libesp_ipa*.a` (the camera's real tuning table would otherwise lose
-  the link again — CLAUDE.md gotcha 18).
+  the link again and the camera would fail to stream).
 - Build workaround for esp_hosted 3.x's forced `-include`, which the
   PlatformIO builder splits by sorting flags and spreads to the bootloader.
 
@@ -258,8 +258,8 @@
   all eight modes (Line and Persistence were missing), and the repository
   structure and changelog references were corrected.
 - `settings_t` gains `active_profile`, so the NVS blob size check fails once and
-  resets to defaults on the first boot after upgrading (expected; see CLAUDE.md
-  gotcha 9). SD `settings.json` keeps existing keys, so a card-equipped board
+  resets to defaults on the first boot after upgrading (expected: the stored
+  blob no longer matches the new size). SD `settings.json` keeps existing keys, so a card-equipped board
   loses nothing.
 
 ### Fixed
