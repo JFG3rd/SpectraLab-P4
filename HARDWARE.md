@@ -8,12 +8,18 @@ an SK6805 RGB LED under each cap — wired to the 40-pin **J1** header.
 Key 1 exists because the camera and the touchscreen fight over the same I2C
 pins (GPIO 7/8). Touch is suspended for the whole duration of a Wi-Fi QR
 scan, so the on-screen buttons do nothing. These keys are on the GPIO matrix
-instead, which makes key 1 the only input that still works.
+instead, which makes key 1 the only input that still works. Outside a scan,
+key 1's click is free, so it cycles the colour theme.
 
 | Key | Single click | Hold 2 s |
 |-----|--------------|----------|
-| **1** — abort | Abort the QR scan, return to the network list | Restart the board |
+| **1** — theme / abort | Step to the next colour theme; during a QR scan, abort it and return to the network list | Restart the board |
 | **2** — mode  | Step to the next spectrum display mode | Capture a screenshot to the SD card |
+
+Key 1 cycles all eight colour themes (Dark, Classic, High Contrast, Amber,
+Blue Neon, Matrix, Red Neon, Rainbow) and wraps; while a QR scan is running
+the same click aborts the scan instead. The theme is saved, and the Settings
+screen's Color Theme dropdown follows along.
 
 Key 2 cycles all eight display modes (Bars, Line, 1/3 Octave, Persistence,
 Waterfall, Scope, VU, Mirror) and wraps. The choice is saved, and the
@@ -33,16 +39,16 @@ unresponsive. Key 2's hold is free, which is why the screenshot went there.
 
 ```text
 Both keycaps:
-  VCC  -> (purple) J1 3V3   (pin 1 or 17)
-  GND  -> (Blue) J1 GND   (any)
+  VCC (Grove cable color: RED)  -> (RED) J1 3V3   (pin 1 or 17)
+  GND (Grove cable color: BLACK) -> (BROWN) J1 GND   (any)
 
-Key 1 (abort / restart):
-  SIG1 -> (yellow) J1 GPIO22   (switch,       J1 pin 12)
-  SIG2 -> (green) J1 GPIO21   (RGB LED data, J1 pin 11)
+Key 1 (theme / abort / restart):
+  SIG1 (Grove cable color: YELLOW) -> (WHITE) J1 GPIO22   (switch,       J1 pin 12)
+  SIG2 (Grove cable color: WHITE) -> (BLUE) J1 GPIO21   (RGB LED data, J1 pin 11)
 
 Key 2 (display mode):
-  SIG1 -> (orange) J1 GPIO20   (switch,       J1 pin 13)
-  SIG2 -> (white) J1 GPIO6    (RGB LED data, J1 pin 15)
+  SIG1 (Grove cable color: YELLOW) -> (PURPLE) J1 GPIO20   (switch,       J1 pin 13)
+  SIG2 (Grove cable color: WHITE) -> (GRAY) J1 GPIO5    (RGB LED data,  J1 pin 16)
 ```
 
 Pins and the key count are set in `menuconfig` under **Panel Button
@@ -108,7 +114,7 @@ thing runs off 3V3 with no level shifter. It is a little dimmer than at
 
 ### Why These Pins
 
-GPIO 6, 20, 21 and 22 are all on J1 on both the v1.5.2 board and the P4X
+GPIO 5, 20, 21 and 22 are all on J1 on both the v1.5.2 board and the P4X
 v1.6 board, and none is claimed by anything.
 
 Three groups of pins are already spoken for:
@@ -131,11 +137,13 @@ That leaves GPIO 2-6 and 20/21/22 on J1:
 - **20, 21, 22** have no alternate function at all — the first choice, and
   conveniently grouped on the P4X header: GPIO21 pin 11, GPIO22 pin 12,
   GPIO20 pin 13, GND pin 14.
-- **GPIO 6** (pin 15) has only `SPI2_HOLD`, unused here — so it takes key
-  2's LED.
+- **GPIO 6** (pin 15) has only `SPI2_HOLD`, unused here, and was key 2's
+  original LED pin. On the v1.5.2 board it never lit the LED, even with a
+  keycap and cable that worked on GPIO 21, so it is not used.
 - **GPIO 2-5** are the external JTAG pins (MTCK/MTDI/MTMS/MTDO). They are
-  still available if a third key is ever added, because this project debugs
-  over `esp-builtin` — the USB Serial/JTAG peripheral — not pin JTAG.
+  free because this project debugs over `esp-builtin` — the USB Serial/JTAG
+  peripheral — not pin JTAG. **GPIO 5** (pin 16, opposite pin 15) takes key
+  2's LED; GPIO 2-4 remain for a third key.
 
 Still worth a sanity check before you solder: toggle each pin as a plain
 output once and confirm the display, touch, audio, SD and Wi-Fi are
@@ -143,17 +151,46 @@ unaffected.
 
 ### LED Colours
 
-| Colour     | Meaning                                        |
-|------------|------------------------------------------------|
-| Dim blue   | Idle — armed, nothing happening                |
-| Green      | Camera live — click key 1 to abort             |
-| Green-cyan | QR code decoded                                |
-| Amber      | Shutting the camera down                       |
-| Red        | Scan failed, or the camera is stuck            |
-| White flash| Key 2 — display mode changed                   |
+Each LED shows what its key selects, so the current theme and display mode
+can be read at a glance.
 
-Key 1's LED tracks the QR scanner; key 2's sits at dim blue and flashes
-white on each mode change.
+Key 1 shows the colour theme:
+
+| Theme         | LED          |
+|---------------|--------------|
+| Dark          | Cyan         |
+| Classic       | Phosphor green |
+| High Contrast | White        |
+| Amber         | Amber        |
+| Blue Neon     | Blue         |
+| Matrix        | Yellow-green |
+| Red Neon      | Red          |
+| Rainbow       | Magenta      |
+
+Key 2 shows the display mode, in rainbow order:
+
+| Mode        | LED     |
+|-------------|---------|
+| Bars        | Red     |
+| Line        | Orange  |
+| 1/3 Octave  | Yellow  |
+| Persistence | Green   |
+| Waterfall   | Cyan    |
+| Scope       | Blue    |
+| VU          | Magenta |
+| Mirror      | White   |
+
+During a Wi-Fi QR scan, key 1's LED reports the scanner instead of the theme:
+
+| Colour     | Meaning                                |
+|------------|----------------------------------------|
+| Green      | Camera live — click key 1 to abort     |
+| Green-cyan | QR code decoded                        |
+| Amber      | Shutting the camera down               |
+| Red        | Scan failed, or the camera is stuck    |
+
+It returns to the theme colour when the scan ends — except after a failure,
+where it stays red so the error remains visible.
 
 A red LED with a frozen screen means the camera driver did not shut down;
 hold key 1 for 2 seconds to restart.

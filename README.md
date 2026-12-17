@@ -6,6 +6,7 @@
        alt="SpectraLab-P4 — Precision Audio Spectrum Analyser">
 </p>
 
+![SpectraLab-P4 analyzer grid](Docu/images/Animated%20SpectraLab%20Analyzer%20Grid.gif)
 ![SpectraLab-P4](Docu/images/hero-hospital-workbench-1600.jpg)
 ![Waterfall Display Preview](Docu/images/Screenshots/hero-waterfall.jpg)
 
@@ -193,7 +194,7 @@ I am releasing the project as open source in the hope that other engineers, stud
 | Document | Description |
 |----------|-------------|
 | [User Guide](UserGuide.md) | How to operate the analyzer, feature by feature |
-| [Hardware Setup](hardware-setup.md) | Wiring, front-panel keycaps, signal chain |
+| [Hardware Setup](HARDWARE.md) | Wiring, front-panel keycaps, signal chain |
 | [Known-Good Config](KNOWN_GOOD.md) | Verified toolchain, component and C6 firmware versions |
 | [Quick Start](#quick-start) | Build and flash the analyzer |
 | [Display Modes](#display-modes) | Supported on-device analyzer views |
@@ -280,7 +281,7 @@ scheme; Settings sets it to anything from off to 15 seconds.
 Touch drives everything. The one exception is the Wi-Fi QR scanner: the
 camera and the touch controller share an I2C bus, so touch pauses while the
 camera is live. Optional front-panel keycaps cover that gap and add a
-hardware display-mode shortcut — see [hardware-setup.md](hardware-setup.md).
+hardware colour-theme and display-mode shortcuts — see [HARDWARE.md](HARDWARE.md).
 
 The camera can also only be started once per boot, which is why the scanner
 screen above offers a restart rather than a second scan; use **Manual** to type
@@ -357,7 +358,23 @@ Every feature is evaluated against one goal:
   show what each key selects: one cycles the colour theme (and cancels a
   camera QR scan while touch is suspended, or restarts the board on a 2 s
   hold), the other cycles the spectrum display mode (wiring in
-  [hardware-setup.md](hardware-setup.md) — power them from 3V3, never 5V)
+  [HARDWARE.md](HARDWARE.md) — power them from 3V3, never 5V)
+- Optional 3D-printed enclosure — see below
+
+## 3D-Printable Enclosure
+
+I have now designed a case for the EV board and its 7" display. The model is
+in [`3D-Models/`](3D-Models/), ready to print or modify.
+
+<p align="center">
+<img src="Docu/images/SpectraLab-P4CaseRender.jpg" width="800" alt="SpectraLab-P4 enclosure render">
+</p>
+
+| File | Contents |
+|------|----------|
+| `JFGSpectrumCase.step` | Editable CAD model of the case |
+| `SpectraLab-p4 Labels.3mf` | Label inlays |
+| `Alphabetv3.3mf` | Letter set for the labels |
 
 ## Clone
 
@@ -589,12 +606,14 @@ components/
 Docu/
     images/
 
+3D-Models/            enclosure CAD (STEP) and print files (3MF)
+
 web/                  browser assets (baked into web_server by tools/)
 tools/
 src/
 
 UserGuide.md
-hardware-setup.md
+HARDWARE.md
 CHANGELOG.md
 ROADMAP.md
 ```
